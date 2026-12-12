@@ -118,6 +118,19 @@ def ext_fonts(h):
     """외부에서 글꼴을 받아 오는 참조 — 플릿 규칙상 금지(2026-12-12 사장님 지시)."""
     return EXT_FONT.findall(h or "")
 
+FONT_LINE = re.compile(r'^[+-]\s*<link rel="(?:preconnect|stylesheet)" href="(?:https://cdn\.jsdelivr\.net[^"]*|/fonts/[^"]*)"[^>]*>\s*$')
+
+def content_day(repo, base, head, rel):
+    """이번 범위(base..head)에서 그 파일의 내용이 마지막으로 바뀐 날. 글꼴 줄만 바꾼 커밋(내부 구성 변경)은 건너뛴다."""
+    out = git(repo, "log", "-p", "-U0", "--format=@@C %cs", f"{base}..{head}", "--", rel) or ""
+    for chunk in out.split("@@C ")[1:]:
+        day, _, body = chunk.partition("\n")
+        real = [l for l in body.splitlines()
+                if l[:1] in "+-" and not l.startswith(("+++", "---")) and l.strip("+- \t") and not FONT_LINE.match(l)]
+        if real:
+            return day.strip()
+    return ""
+
 def hosts_linked(h):
     return set(re.findall(r'<a\b[^>]+href="https?://([^/"]+)', h))
 
@@ -334,7 +347,7 @@ def check_site(site, args, R):
             R.i(f"(참고) 새로 생긴 바깥 링크 호스트: {', '.join(sorted(linked)[:8])}")
 
     # 묶음별 — 6개 언어 · 스크립트 동일 · game 변경 이력
-    missing, parity, gver = [], [], []
+    missing, parity, gver, parity_w = [], [], [], []
     for g in groups:
         fs = group_files(repo, g)
         rels = {L: os.path.relpath(p, repo) for L, p in fs.items()}
@@ -350,8 +363,10 @@ def check_site(site, args, R):
                 olds = [show(repo, base, os.path.relpath(fs[L], repo)) for L in ALL_LANGS]
                 if all(olds):
                     before = {main_script_md5(x) for x in olds}
-            if len(now) > 1 and (before is None or len(before) == 1):
+            if len(now) > 1 and before is not None and len(before) == 1:
                 parity.append(f"{g}: 6개 언어 스크립트가 {len(now)}종")
+            elif len(now) > 1 and before is None:
+                parity_w.append(f"{g}: 6개 언어 스크립트가 {len(now)}종")
             # 바뀐 언어만 있고 나머지가 그대로면 — 한국어만 고친 경우
             if not args.full:
                 changed = {L for L in ALL_LANGS if os.path.relpath(fs[L], repo) in files}
@@ -364,6 +379,8 @@ def check_site(site, args, R):
                     gver.append(f"{g}/{L}: v1 공개 기록이 사라짐")
     report(missing, "6개 언어가 다 반영되지 않은 묶음", "6개 언어 모두 반영", "w")
     report(parity, "6개 언어 스크립트가 서로 다른 묶음 (전에는 같았음)", "언어판 스크립트 동일")
+    if parity_w:
+        report(parity_w, "6개 언어 스크립트가 서로 다른 묶음 (비교 기준 없음 — 원래부터일 수 있다)", "", "w")
     if site == "game":
         report(gver, "g-ver 의 v1 공개 기록이 사라진 파일", "g-ver v1 공개 기록 보존")
 
@@ -415,7 +432,7 @@ def check_site(site, args, R):
                     can = re.search(r'rel="canonical" href="([^"]+)"', h)
                     if not can:
                         continue
-                    day = (git(repo, "log", "-1", "--format=%cs", head, "--", rel) or "").strip()
+                    day = content_day(repo, base, head, rel)
                     lm = entries.get(can.group(1))
                     if lm is None:
                         stale.append(f"{can.group(1)} — sitemap 에 없음")
