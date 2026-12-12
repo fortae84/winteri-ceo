@@ -1,0 +1,428 @@
+#!/usr/bin/env python3
+"""회차 검증 — 하위 에이전트가 한 일을 같은 기준으로 잰다.
+
+하위 보고를 믿지 않고 직접 재기 위한 도구다. 오늘(2026-12-12) 실제로 틀렸던 것들을
+그대로 검사 항목으로 만들었다.
+
+사용:
+  python3 -I scripts/verify-round.py game quiz          # 최근 12시간 커밋
+  python3 -I scripts/verify-round.py game --since "3 hours ago"
+  python3 -I scripts/verify-round.py game --rev 66d835a~1..66d835a
+  python3 -I scripts/verify-round.py all --full         # 커밋과 무관하게 사이트 전체를 훑는다
+
+종료 코드: 오류(✗)가 하나라도 있으면 1, 없으면 0. 경고(△)는 사람이 판단한다.
+"""
+import argparse, glob, hashlib, os, re, subprocess, sys, tempfile
+import xml.dom.minidom as minidom
+
+ROOT = "/home/fortae/winteri"
+HERE = os.path.dirname(os.path.abspath(__file__))
+SITES = ["intro", "quiz", "game", "life", "tool"]
+LANGS = ["en", "ja", "zh", "ru", "es"]
+ALL_LANGS = ["ko"] + LANGS
+UPD_LIMIT = 12
+TS_CANDIDATES = [
+    "/usr/share/code/resources/app/extensions/node_modules/typescript",
+    "/usr/lib/node_modules/typescript", "/usr/local/lib/node_modules/typescript",
+]
+HANGUL = re.compile(r"[가-힣]")
+
+
+# ── 출력 ────────────────────────────────────────────────────────────
+class Report:
+    def __init__(self):
+        self.err = 0; self.warn = 0
+    def e(self, msg): self.err += 1; print(f"  ✗ {msg}")
+    def w(self, msg): self.warn += 1; print(f"  △ {msg}")
+    def ok(self, msg): print(f"  ✓ {msg}")
+    def i(self, msg): print(f"    {msg}")
+
+
+# ── git ─────────────────────────────────────────────────────────────
+def git(repo, *args, check=True):
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        return None
+    return r.stdout
+
+def show(repo, rev, path):
+    out = subprocess.run(["git", "-C", repo, "show", f"{rev}:{path}"], capture_output=True)
+    return out.stdout.decode("utf-8", "replace") if out.returncode == 0 else None
+
+def read(path):
+    try:
+        return open(path, encoding="utf-8").read()
+    except (FileNotFoundError, IsADirectoryError):
+        return None
+
+
+# ── HTML 조각 ────────────────────────────────────────────────────────
+def served(h):
+    m = re.search(r'data-served="([a-z]{2})"', h or "")
+    return m.group(1) if m else None
+
+def main_part(h):
+    m = re.search(r"<main\b.*?</main>", h, re.S)
+    return m.group(0) if m else h
+
+def visible_text(fragment):
+    t = re.sub(r"<(script|style)\b.*?</\1>", " ", fragment, flags=re.S)
+    t = re.sub(r"<!--.*?-->", " ", t, flags=re.S)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t)).strip()
+
+def foreign_l(h, lang):
+    return sum(1 for x in re.findall(r'data-l="([a-z]{2})"', main_part(h)) if x != lang)
+
+def empty_spans(h):
+    return len(re.findall(r'<span data-l="[a-z]{2}">\s*</span>', h))
+
+def hangul_runs(h):
+    return re.findall(r"[가-힣][가-힣\s·]{0,20}", visible_text(main_part(h)))
+
+def inline_scripts(h):
+    """(type, body) — src 없는 실행 스크립트만. ld+json 등은 뺀다."""
+    out = []
+    for attrs, body in re.findall(r"<script\b([^>]*)>(.*?)</script>", h, re.S):
+        if "src=" in attrs:
+            continue
+        t = re.search(r'type="([^"]+)"', attrs)
+        t = t.group(1) if t else "classic"
+        if t in ("classic", "text/javascript", "module"):
+            out.append((t, body))
+    return out
+
+def main_script_md5(h):
+    bodies = [b for _, b in inline_scripts(h)]
+    if not bodies:
+        return None
+    return hashlib.md5(max(bodies, key=len).encode()).hexdigest()
+
+def hosts_loaded(h):
+    """페이지가 실제로 불러오는 바깥 호스트 (링크 이동이 아니라 요청이 나가는 것)."""
+    pats = [r'<script[^>]+src="https?://([^/"]+)', r'<link[^>]+href="https?://([^/"]+)[^>]*rel="(?:stylesheet|preload|modulepreload)"',
+            r'<link[^>]+rel="(?:stylesheet|preload|modulepreload)"[^>]*href="https?://([^/"]+)',
+            r'<(?:img|iframe|audio|video|source)[^>]+src="https?://([^/"]+)',
+            r'(?:fetch|import|sendBeacon|EventSource|WebSocket)\s*\(\s*["\'`](?:https?|wss?)://([^/"\'`]+)',
+            r'url\(\s*["\']?https?://([^/"\')]+)']
+    out = set()
+    for p in pats:
+        for m in re.findall(p, h):
+            out.add(m if isinstance(m, str) else next(x for x in m if x))
+    return out
+
+def hosts_linked(h):
+    return set(re.findall(r'<a\b[^>]+href="https?://([^/"]+)', h))
+
+def updates_items(h):
+    m = re.search(r'id="updates".*?</section>', h, re.S)
+    if not m:
+        return None
+    return re.findall(r"<li\b.*?</li>", m.group(0), re.S)
+
+
+# ── 전역 이름 ────────────────────────────────────────────────────────
+WINDOW = {l.strip() for l in open(os.path.join(HERE, "window-names.txt"), encoding="utf-8")
+          if l.strip() and not l.startswith("#")}
+TS = next((p for p in TS_CANDIDATES if os.path.isdir(p)), None)
+
+_GN = {}
+def global_names(js):
+    key = hashlib.md5(js.encode()).hexdigest()
+    if key not in _GN:
+        _GN[key] = _global_names(js)
+    return _GN[key]
+
+def _global_names(js):
+    if TS:
+        r = subprocess.run(["node", os.path.join(HERE, "globals.js"), TS], input=js,
+                           capture_output=True, text=True)
+        if r.returncode == 0:
+            return set(r.stdout.split())
+    # 파서가 없으면 들여쓰기 없는 선언만 본다 (덜 정확하다)
+    names = set(re.findall(r"^(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)", js, re.M))
+    names |= set(re.findall(r"^var\s+([A-Za-z_$][\w$]*)", js, re.M))
+    return names
+
+def collisions(h):
+    hit = set()
+    for t, body in inline_scripts(h):
+        if t == "module":
+            continue
+        for n in global_names(body):
+            if n in WINDOW or re.fullmatch(r"on[a-z]+", n):
+                hit.add(n)
+    return hit
+
+_NC = {}
+def node_check(h):
+    bad = []
+    for t, body in inline_scripts(h):
+        if not body.strip():
+            continue
+        key = hashlib.md5((t + body).encode()).hexdigest()
+        if key in _NC:
+            if _NC[key]:
+                bad.append(_NC[key])
+            continue
+        suf = ".mjs" if t == "module" else ".js"
+        with tempfile.NamedTemporaryFile("w", suffix=suf, delete=False, encoding="utf-8") as f:
+            f.write(body); p = f.name
+        r = subprocess.run(["node", "--check", p], capture_output=True, text=True)
+        os.unlink(p)
+        _NC[key] = None
+        if r.returncode != 0:
+            _NC[key] = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "syntax"
+            bad.append(_NC[key])
+    return bad
+
+
+# ── 경로 ────────────────────────────────────────────────────────────
+def group_of(rel):
+    """'nonogram/ja/index.html' → 'nonogram', 'index.html' / 'ja/index.html' → '' (홈)."""
+    parts = rel.split("/")[:-1]
+    if parts and parts[-1] in LANGS:
+        parts = parts[:-1]
+    return "/".join(parts)
+
+def group_files(repo, g):
+    base = os.path.join(repo, g) if g else repo
+    return {L: os.path.join(base, "index.html") if L == "ko" else os.path.join(base, L, "index.html")
+            for L in ALL_LANGS}
+
+
+# ── 사이트 하나 ─────────────────────────────────────────────────────
+def check_site(site, args, R):
+    repo = f"{ROOT}/winteri-{site}"
+    print(f"\n━━ {site} ({repo})")
+
+    # 작업 트리 · 산출물
+    st = git(repo, "status", "--porcelain")
+    if st is None:
+        R.e("git 저장소가 아니다"); return
+    if st.strip():
+        R.e(f"작업 트리가 깨끗하지 않다 — {len(st.splitlines())}줄: " + ", ".join(l[3:] for l in st.splitlines()[:5]))
+    else:
+        R.ok("작업 트리 깨끗")
+    for junk in ("graphify-out", "__pycache__", ".pytest_cache"):
+        if os.path.exists(os.path.join(repo, junk)):
+            R.e(f"사이트 폴더에 `{junk}/` 가 있다 — 그대로 웹에 공개된다")
+    if git(repo, "remote") and git(repo, "remote").strip():
+        R.w("리모트가 있다 — 원격 추가는 사람 승인 항목이다")
+
+    # 범위
+    if args.full:
+        files = sorted(os.path.relpath(p, repo) for p in glob.glob(f"{repo}/**/index.html", recursive=True))
+        base = None
+        print(f"  (전체 훑기 — index.html {len(files)}개)")
+    else:
+        if args.rev:
+            a, _, b = args.rev.partition("..")
+            base, head = a, (b or "HEAD")
+            commits = git(repo, "log", "--format=%h %s", f"{a}..{head}") or ""
+        else:
+            commits = git(repo, "log", f"--since={args.since}", "--format=%h %s") or ""
+            if not commits.strip():
+                print(f"  ({args.since} 이후 커밋 없음)"); return
+            first = commits.strip().splitlines()[-1].split()[0]
+            parent = git(repo, "rev-parse", "--verify", "--quiet", f"{first}~1")
+            if parent and parent.strip():
+                base = parent.strip()
+            else:   # 범위에 첫 커밋(사이트 전체 기록)이 들어 있다 — 그것을 기준으로 삼는다
+                base = first
+                print(f"  (첫 커밋 {first} 은 기준으로만 쓴다)")
+            head = "HEAD"
+        for c in commits.strip().splitlines():
+            R.i(f"커밋 {c[:90]}")
+        files = sorted((git(repo, "diff", "--name-only", base, head) or "").split()) if base else []
+        if not files:
+            print("  (바뀐 파일 없음)"); return
+
+    if args.full:
+        head = None
+    def cur(rel):
+        return read(os.path.join(repo, rel)) if head is None else show(repo, head, rel)
+
+    # 사이트가 이미 쓰고 있는 바깥 호스트(광고·태그·글꼴)는 새 외부 호출로 치지 않는다.
+    # 기준은 한국어 홈 — 사람이 승인해 이미 서비스 중인 구성이다.
+    known_hosts = hosts_loaded(cur("index.html") or "")
+
+    pages = [f for f in files if f.endswith("index.html")]
+    groups = sorted({group_of(f) for f in pages})
+    print(f"  바뀐 파일 {len(files)}개 · 페이지 {len(pages)}개 · 묶음 {len(groups)}개")
+
+    # 페이지별
+    lang_bad, empty_bad, ads_bad, ads_ko_missing, kor_left, coll, synt, newhost = [], [], [], [], [], [], [], []
+    for rel in pages:
+        h = cur(rel)
+        if h is None:
+            continue
+        old = show(repo, base, rel) if base else None
+        lang = served(h) or "?"
+        if lang != "ko":
+            n_new, n_old = foreign_l(h, lang), (foreign_l(old, lang) if old else 0)
+            if n_new > n_old:
+                lang_bad.append(f"{rel} (+{n_new - n_old})")
+            k_new, k_old = len(hangul_runs(h)), (len(hangul_runs(old)) if old else 0)
+            if k_new > k_old:
+                kor_left.append(f"{rel}: " + " / ".join(sorted(set(r.strip() for r in hangul_runs(h)))[:4]))
+            if "adsbygoogle" in h:
+                ads_bad.append(rel)
+        elif rel.count("/") >= 1 and "adsbygoogle" not in h:
+            ads_ko_missing.append(rel)
+        if empty_spans(h) > (empty_spans(old) if old else 0):
+            empty_bad.append(rel)
+        c_new = collisions(h)
+        c_old = collisions(old) if (old and not args.full) else set()
+        if c_new - c_old or (args.full and c_new):
+            coll.append(f"{rel}: {', '.join(sorted(c_new - c_old if not args.full else c_new))}")
+        if not args.full:
+            s = node_check(h)
+            if s:
+                synt.append(f"{rel}: {s[0][:80]}")
+            hn = hosts_loaded(h) - (hosts_loaded(old) if old else set()) - known_hosts
+            hn = {x for x in hn if not x.endswith("winteri.co.kr")}
+            if hn:
+                newhost.append(f"{rel}: {', '.join(sorted(hn))}")
+
+    def report(lst, bad, good, level="e"):
+        if lst:
+            (R.e if level == "e" else R.w)(f"{bad} {len(lst)}개")
+            for x in lst[:6]:
+                R.i(x)
+            if len(lst) > 6:
+                R.i(f"… 외 {len(lst) - 6}개")
+        else:
+            R.ok(good)
+
+    report(lang_bad, "번역본에 다른 언어 data-l 이 새로 섞인 파일", "번역본에 다른 언어가 새로 섞이지 않음")
+    report(empty_bad, "빈 data-l span 이 새로 생긴 파일", "빈 문구 없음")
+    report(kor_left, "번역본 본문에 한글이 새로 늘어난 파일 — 의도한 원어 병기인지 확인", "번역본에 한글이 새로 늘지 않음", "w")
+    report(ads_bad, "번역본에 광고 스크립트가 있는 파일", "광고는 번역본에 없음")
+    if ads_ko_missing:
+        R.w(f"광고 스크립트가 없는 한국어 콘텐츠 {len(ads_ko_missing)}개 — 아직 얇아서 일부러 뺀 쪽인지 확인")
+        for x in ads_ko_missing[:4]:
+            R.i(x)
+    report(coll, "스크립트 최상위 이름이 window 속성을 덮는 파일", "window 이름 충돌 없음")
+    if not args.full:
+        report(synt, "인라인 스크립트 문법 오류", "인라인 스크립트 문법 OK")
+        report(newhost, "바깥 호스트로 요청이 새로 나가는 파일 — 외부 호출은 사람 승인 항목", "새 바깥 요청 없음")
+        linked = set()
+        for rel in pages:
+            h, old = cur(rel), show(repo, base, rel)
+            if h:
+                linked |= {x for x in hosts_linked(h) - (hosts_linked(old) if old else set()) if not x.endswith("winteri.co.kr")}
+        if linked:
+            R.i(f"(참고) 새로 생긴 바깥 링크 호스트: {', '.join(sorted(linked)[:8])}")
+
+    # 묶음별 — 6개 언어 · 스크립트 동일 · game 변경 이력
+    missing, parity, gver = [], [], []
+    for g in groups:
+        fs = group_files(repo, g)
+        rels = {L: os.path.relpath(p, repo) for L, p in fs.items()}
+        hs = {L: cur(r) for L, r in rels.items()}
+        hs = {L: x for L, x in hs.items() if x}
+        absent = [L for L in ALL_LANGS if L not in hs]
+        if absent and len(absent) < 6:
+            missing.append(f"{g or '(홈)'}: {', '.join(absent)} 없음")
+        if len(hs) == 6 and g:
+            now = {main_script_md5(x) for x in hs.values()}
+            before = None
+            if base:
+                olds = [show(repo, base, os.path.relpath(fs[L], repo)) for L in ALL_LANGS]
+                if all(olds):
+                    before = {main_script_md5(x) for x in olds}
+            if len(now) > 1 and (before is None or len(before) == 1):
+                parity.append(f"{g}: 6개 언어 스크립트가 {len(now)}종")
+            # 바뀐 언어만 있고 나머지가 그대로면 — 한국어만 고친 경우
+            if not args.full:
+                changed = {L for L in ALL_LANGS if os.path.relpath(fs[L], repo) in files}
+                if changed and changed != set(ALL_LANGS):
+                    missing.append(f"{g}: {', '.join(sorted(set(ALL_LANGS) - changed))} 은 이번에 안 바뀜")
+        if site == "game" and g and base and "g-ver" in (hs.get("ko") or ""):
+            for L, h in hs.items():
+                o = show(repo, base, os.path.relpath(fs[L], repo))
+                if o and re.search(r">\s*v1\s*<", o) and not re.search(r">\s*v1\s*<", h):
+                    gver.append(f"{g}/{L}: v1 공개 기록이 사라짐")
+    report(missing, "6개 언어가 다 반영되지 않은 묶음", "6개 언어 모두 반영", "w")
+    report(parity, "6개 언어 스크립트가 서로 다른 묶음 (전에는 같았음)", "언어판 스크립트 동일")
+    if site == "game":
+        report(gver, "g-ver 의 v1 공개 기록이 사라진 파일", "g-ver v1 공개 기록 보존")
+
+    # 홈 — 업데이트 영역
+    homes = {L: cur(os.path.relpath(p, repo)) for L, p in group_files(repo, "").items()}
+    if site == "intro":
+        if any(h and updates_items(h) is not None for h in homes.values()):
+            R.e("intro 홈에 업데이트 영역이 있다 — 사장님 결정으로 만들지 않는다")
+    else:
+        counts = {L: (len(updates_items(h)) if h and updates_items(h) is not None else None) for L, h in homes.items()}
+        if any(v is None for v in counts.values()):
+            R.e(f"업데이트 영역이 없는 홈: {[L for L, v in counts.items() if v is None]}")
+        else:
+            over = {L: v for L, v in counts.items() if v > UPD_LIMIT}
+            (R.e(f"업데이트 영역 {UPD_LIMIT}개 초과: {over}") if over else
+             R.ok(f"업데이트 영역 {sorted(set(counts.values()))}개 (한도 {UPD_LIMIT})"))
+            if len(set(counts.values())) > 1:
+                R.w(f"언어마다 업데이트 항목 수가 다르다: {counts}")
+            nodate = [L for L, h in homes.items() if any("<time" not in li for li in updates_items(h))]
+            if nodate:
+                R.e(f"날짜(<time>) 없는 업데이트 항목이 있는 홈: {nodate}")
+        if not args.full and base:
+            content_changed = [g for g in groups if g]
+            home_changed = any(group_of(f) == "" for f in pages)
+            if content_changed and not home_changed:
+                R.w("콘텐츠는 바뀌었는데 홈 업데이트 영역은 그대로다 — 결함 수정이면 정상, 고도화면 기재 누락")
+
+    # sitemap
+    sm = cur("sitemap.xml")
+    if sm:
+        try:
+            minidom.parseString(sm)
+            n = sm.count("<loc>")
+            n_old = show(repo, base, "sitemap.xml").count("<loc>") if base and show(repo, base, "sitemap.xml") else n
+            (R.ok(f"sitemap XML OK · <loc> {n}") if n == n_old else R.e(f"sitemap <loc> 개수가 바뀌었다 {n_old} → {n}"))
+        except Exception as ex:
+            R.e(f"sitemap XML 파싱 실패: {ex}")
+        if not args.full and base:
+            stale = []
+            entries = dict(re.findall(r"<loc>([^<]+)</loc>\s*<lastmod>([^<]+)</lastmod>", sm))
+            for g in groups:
+                if not g:
+                    continue
+                for L, p in group_files(repo, g).items():
+                    rel = os.path.relpath(p, repo)
+                    if rel not in files:
+                        continue
+                    h = cur(rel) or ""
+                    can = re.search(r'rel="canonical" href="([^"]+)"', h)
+                    if not can:
+                        continue
+                    day = (git(repo, "log", "-1", "--format=%cs", head, "--", rel) or "").strip()
+                    lm = entries.get(can.group(1))
+                    if lm is None:
+                        stale.append(f"{can.group(1)} — sitemap 에 없음")
+                    elif day and lm[:10] < day:
+                        stale.append(f"{can.group(1)} lastmod {lm} < 작업일 {day}")
+            report(stale, "sitemap lastmod 가 작업일보다 오래된 URL", "고친 콘텐츠의 sitemap lastmod 최신", "w")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="winteri 회차 검증")
+    ap.add_argument("sites", nargs="+", help=f"{' '.join(SITES)} 또는 all")
+    ap.add_argument("--since", default="12 hours ago", help='git log --since 값 (기본 "12 hours ago")')
+    ap.add_argument("--rev", help="A..B 커밋 범위")
+    ap.add_argument("--full", action="store_true", help="커밋과 무관하게 전체를 훑는다")
+    args = ap.parse_args()
+    sites = SITES if "all" in args.sites else args.sites
+    for s in sites:
+        if s not in SITES:
+            ap.error(f"모르는 사이트: {s}")
+    print(f"window 이름 {len(WINDOW)}개 · 파서: {'TypeScript (' + TS + ')' if TS else '정규식(덜 정확)'}")
+    R = Report()
+    for s in sites:
+        check_site(s, args, R)
+    print(f"\n━━ 합계: 오류 {R.err} · 경고 {R.warn}")
+    sys.exit(1 if R.err else 0)
+
+
+if __name__ == "__main__":
+    main()
