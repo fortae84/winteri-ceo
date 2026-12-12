@@ -110,6 +110,14 @@ def hosts_loaded(h):
             out.add(m if isinstance(m, str) else next(x for x in m if x))
     return out
 
+EXT_FONT = re.compile(r'(?:href|src)="https?://[^"]*(?:pretendard|fonts\.googleapis|fonts\.gstatic|use\.typekit|fonts\.bunny)[^"]*"'
+                      r'|<link[^>]+rel="preconnect"[^>]+href="https://cdn\.jsdelivr\.net"'
+                      r'|@import\s+url\(\s*["\']?https?://', re.I)
+
+def ext_fonts(h):
+    """외부에서 글꼴을 받아 오는 참조 — 플릿 규칙상 금지(2026-12-12 사장님 지시)."""
+    return EXT_FONT.findall(h or "")
+
 def hosts_linked(h):
     return set(re.findall(r'<a\b[^>]+href="https?://([^/"]+)', h))
 
@@ -252,6 +260,9 @@ def check_site(site, args, R):
 
     # 페이지별
     lang_bad, empty_bad, ads_bad, ads_ko_missing, kor_left, coll, synt, newhost = [], [], [], [], [], [], [], []
+    font_bad = []
+    # 사이트가 내부 글꼴로 넘어갔는지 — 한국어 홈에 외부 글꼴이 없으면 넘어간 것이다
+    site_converted = not ext_fonts(cur("index.html") or "")
     for rel in pages:
         h = cur(rel)
         if h is None:
@@ -269,6 +280,9 @@ def check_site(site, args, R):
                 ads_bad.append(rel)
         elif rel.count("/") >= 1 and "adsbygoogle" not in h:
             ads_ko_missing.append(rel)
+        f_new = ext_fonts(h)
+        if f_new and (args.full or site_converted or len(f_new) > len(ext_fonts(old) if old else [])):
+            font_bad.append(rel)
         if empty_spans(h) > (empty_spans(old) if old else 0):
             empty_bad.append(rel)
         c_new = collisions(h)
@@ -303,6 +317,11 @@ def check_site(site, args, R):
         for x in ads_ko_missing[:4]:
             R.i(x)
     report(coll, "스크립트 최상위 이름이 window 속성을 덮는 파일", "window 이름 충돌 없음")
+    report(font_bad, "외부에서 글꼴을 받아 오는 파일 — 플릿 규칙: 글꼴은 사이트 안 /fonts/ 에서만", "외부 글꼴 참조 없음")
+    for cssf in sorted(glob.glob(f"{repo}/*.css") + glob.glob(f"{repo}/fonts/**/*.css", recursive=True)):
+        t = read(cssf) if head is None else show(repo, head, os.path.relpath(cssf, repo))
+        if t and re.search(r"@import\s+url\(\s*[\"']?https?://|src:[^;]*url\(\s*[\"']?https?://", t):
+            R.e(f"CSS 가 바깥에서 글꼴·스타일을 받아 온다: {os.path.relpath(cssf, repo)}")
     if not args.full:
         report(synt, "인라인 스크립트 문법 오류", "인라인 스크립트 문법 OK")
         report(newhost, "바깥 호스트로 요청이 새로 나가는 파일 — 외부 호출은 사람 승인 항목", "새 바깥 요청 없음")
