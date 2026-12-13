@@ -17,7 +17,7 @@ import xml.dom.minidom as minidom
 
 ROOT = "/home/fortae/winteri"
 HERE = os.path.dirname(os.path.abspath(__file__))
-SITES = ["intro", "quiz", "game", "life", "tool"]
+SITES = ["intro", "quiz", "game", "life", "tool", "fortune"]
 LANGS = ["en", "ja", "zh", "ru", "es"]
 ALL_LANGS = ["ko"] + LANGS
 UPD_LIMIT = 12
