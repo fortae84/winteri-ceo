@@ -415,7 +415,21 @@ def check_site(site, args, R):
             minidom.parseString(sm)
             n = sm.count("<loc>")
             n_old = show(repo, base, "sitemap.xml").count("<loc>") if base and show(repo, base, "sitemap.xml") else n
-            (R.ok(f"sitemap XML OK · <loc> {n}") if n == n_old else R.e(f"sitemap <loc> 개수가 바뀌었다 {n_old} → {n}"))
+            # 새 콘텐츠 배치: 범위 안에서 새로 생기거나 지워진 index.html 수만큼 <loc> 이 늘고 줄어야 한다
+            added = [f for f in (git(repo, "diff", "--name-only", "--diff-filter=A", base, head or "HEAD") or "").split()
+                     if f.endswith("index.html")] if base and not args.full else []
+            removed = [f for f in (git(repo, "diff", "--name-only", "--diff-filter=D", base, head or "HEAD") or "").split()
+                       if f.endswith("index.html")] if base and not args.full else []
+            expect = len(added) - len(removed)
+            if n - n_old == expect:
+                R.ok(f"sitemap XML OK · <loc> {n}" + (f" (새 페이지 {len(added)}개 · 지운 페이지 {len(removed)}개 → {n_old} → {n})" if expect or added else ""))
+            else:
+                R.e(f"sitemap <loc> 개수가 {n_old} → {n} 인데 새로 생긴 페이지는 {len(added)}개, 지운 페이지는 {len(removed)}개다 (기대 {n_old + expect})")
+            m_host = re.search(r"<loc>(https?://[^/<]+)/", sm)
+            if added and m_host:
+                missing_loc = [f for f in added if f"<loc>{m_host.group(1)}/{f[:-len('index.html')]}</loc>" not in sm]
+                (R.e(f"새 페이지인데 sitemap 에 없다: {missing_loc[:6]}" + (f" 외 {len(missing_loc)-6}개" if len(missing_loc) > 6 else ""))
+                 if missing_loc else R.ok(f"새 페이지 {len(added)}개 모두 sitemap 에 있음"))
         except Exception as ex:
             R.e(f"sitemap XML 파싱 실패: {ex}")
         if not args.full and base:
