@@ -134,6 +134,25 @@ def content_day(repo, base, head, rel):
 def hosts_linked(h):
     return set(re.findall(r'<a\b[^>]+href="https?://([^/"]+)', h))
 
+def cross_lang_links(h, lang):
+    """번역본에서 같은 사이트의 다른 언어판(주로 한국어)으로 가는 <a href>. 언어 고르기 링크는 뺀다."""
+    out = []
+    t = re.sub(r"<script\b.*?</script>|<!--.*?-->", "", h, flags=re.S)
+    m = re.search(r'<link rel="canonical" href="(https://[^/"]+)', h)
+    for tag in re.findall(r"<a\b[^>]*>", t):
+        if "hreflang" in tag or "data-set-lang" in tag:
+            continue
+        x = re.search(r'\shref="([^"#?]*)', tag)
+        u = x.group(1) if x else ""
+        if m and u.startswith(m.group(1) + "/"):
+            u = u[len(m.group(1)):]
+        if not u.startswith("/") or u.startswith("//") or not u.endswith("/"):
+            continue
+        last = u.strip("/").split("/")[-1]
+        if (last if last in ("en", "ja", "zh", "ru", "es") else "ko") != lang:
+            out.append(u)
+    return out
+
 def updates_items(h):
     m = re.search(r'id="updates".*?</section>', h, re.S)
     if not m:
@@ -273,7 +292,7 @@ def check_site(site, args, R):
 
     # 페이지별
     lang_bad, empty_bad, ads_bad, ads_ko_missing, kor_left, coll, synt, newhost = [], [], [], [], [], [], [], []
-    font_bad = []
+    font_bad, link_bad = [], []
     # 사이트가 내부 글꼴로 넘어갔는지 — 한국어 홈에 외부 글꼴이 없으면 넘어간 것이다
     site_converted = not ext_fonts(cur("index.html") or "")
     for rel in pages:
@@ -291,6 +310,9 @@ def check_site(site, args, R):
                 kor_left.append(f"{rel}: " + " / ".join(sorted(set(r.strip() for r in hangul_runs(h)))[:4]))
             if "adsbygoogle" in h:
                 ads_bad.append(rel)
+            xl = cross_lang_links(h, lang) if lang != "?" else []
+            if xl:
+                link_bad.append(f"{rel}: {len(xl)}개 — {', '.join(sorted(set(xl))[:3])}")
         elif rel.count("/") >= 1 and "adsbygoogle" not in h:
             ads_ko_missing.append(rel)
         f_new = ext_fonts(h)
@@ -322,6 +344,7 @@ def check_site(site, args, R):
             R.ok(good)
 
     report(lang_bad, "번역본에 다른 언어 data-l 이 새로 섞인 파일", "번역본에 다른 언어가 새로 섞이지 않음")
+    report(link_bad, "번역본인데 같은 사이트의 다른 언어판으로 가는 링크가 있는 파일", "번역본의 같은 사이트 링크는 모두 그 언어판")
     report(empty_bad, "빈 data-l span 이 새로 생긴 파일", "빈 문구 없음")
     report(kor_left, "번역본 본문에 한글이 새로 늘어난 파일 — 의도한 원어 병기인지 확인", "번역본에 한글이 새로 늘지 않음", "w")
     report(ads_bad, "번역본에 광고 스크립트가 있는 파일", "광고는 번역본에 없음")
