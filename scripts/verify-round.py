@@ -292,7 +292,7 @@ def check_site(site, args, R):
 
     # 페이지별
     lang_bad, empty_bad, ads_bad, ads_ko_missing, kor_left, coll, synt, newhost = [], [], [], [], [], [], [], []
-    font_bad, link_bad, tag_bad = [], [], []
+    font_bad, link_bad, tag_bad, old_bad = [], [], [], []
     # 사이트가 내부 글꼴로 넘어갔는지 — 한국어 홈에 외부 글꼴이 없으면 넘어간 것이다
     site_converted = not ext_fonts(cur("index.html") or "")
     for rel in pages:
@@ -318,6 +318,10 @@ def check_site(site, args, R):
         g_at, ext_at = h.find("data-local-guard"), min([x for x in (h.find("googlesyndication.com/pagead"), h.find("googletagmanager.com")) if x >= 0], default=-1)
         if "G-VJLSV3KN3W" in h or g_at < 0 or 0 <= ext_at < g_at:
             tag_bad.append(rel)
+        # www 아래 옛 주소(2026-12-17 사장님 결정으로 연결 없이 404) 로 가는 링크
+        ol = re.findall(r'href="(https?://(?:www\.)?winteri\.co\.kr/(?:updates|tests|games|tools|calc|calculators|guides|topics)(?:[/?#][^"]*)?)"', h)
+        if ol:
+            old_bad.append(f"{rel}: {', '.join(sorted(set(ol))[:2])}")
         f_new = ext_fonts(h)
         if f_new and (args.full or site_converted or len(f_new) > len(ext_fonts(old) if old else [])):
             font_bad.append(rel)
@@ -356,6 +360,7 @@ def check_site(site, args, R):
         for x in ads_ko_missing[:4]:
             R.i(x)
     report(tag_bad, "태그 계약서(contracts/측정-광고-태그.md)와 다른 파일 — scripts/apply-tags.py 로 맞춘다", "로컬 차단 한 줄이 광고·분석보다 앞에 있고 없어진 GA4 ID 가 없음")
+    report(old_bad, "없앤 옛 주소(www 의 /updates/·/tests/ 등)로 가는 링크가 있는 파일", "없앤 옛 주소로 가는 링크 없음")
     report(coll, "스크립트 최상위 이름이 window 속성을 덮는 파일", "window 이름 충돌 없음")
     report(font_bad, "외부에서 글꼴을 받아 오는 파일 — 플릿 규칙: 글꼴은 사이트 안 /fonts/ 에서만", "외부 글꼴 참조 없음")
     for cssf in sorted(glob.glob(f"{repo}/*.css") + glob.glob(f"{repo}/fonts/**/*.css", recursive=True)):
