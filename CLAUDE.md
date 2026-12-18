@@ -28,7 +28,7 @@ Winteri 플릿의 **허브**입니다. 사이트 코드를 직접 들고 있지 
 
 - `winteri-infra` / `winteri-intro` / `winteri-quiz` / `winteri-game` / `winteri-life` / `winteri-tool` / `winteri-fortune` — 각 폴더 담당
   - `winteri-fortune` 정의는 2026-12-14 세션 중에 만들었다. 정의 파일을 넣고 잠시 뒤 같은 세션에서도 에이전트 종류로 떴다(그 전에 띄운 첫 제작 작업은 general-purpose 에이전트에게 정의 파일을 읽게 해서 돌렸다).
-- `winteri-playstore` — 사이트를 Google Play 앱(TWA)으로 내는 준비(2026-12-18 사장님 지시로 정의). 작업공간 `/home/fortae/winteri/winteri-android`(첫 지시 때 만든다). 등록정보·그래픽·데이터 보안/콘텐츠 등급 답안·점검표·서명 전 빌드까지 하고, **Play Console·서명 키·도구 설치는 사장님**. 배포 대상은 **game·fortune·tool·life·quiz 다섯 곳**(사장님 결정 2026-12-18, intro·land 제외). 시작은 아직 하지 않는다("아직 준비만"). `/.well-known/assetlinks.json` 은 지금 nginx 의 점 경로 차단(`location ~ /\.`)에 걸려 404 라 infra 예외가 필요하다(클러스터 변경, 승인 항목)
+- `winteri-playstore` — 앱 출시 준비(2026-12-18 정의). 앱은 **Flutter 웹뷰 앱**으로 `/home/fortae/winteri/winteri-appstore` 에 있다(사장님 지시 "flutter로 각각의 컨텐츠 메인 페이지 호출하는 모바일앱", 같은 날 총괄이 만듦 — `shell/` 공용 웹뷰 + `game/ fortune/ tool/ life/ quiz/`). 배포 대상은 **game·fortune·tool·life·quiz 다섯 곳**(intro·land 제외). Flutter SDK·Android SDK·Xcode 가 아직 없어 **한 번도 컴파일하지 않았다** — 설치(내려받기)는 승인 항목. **스토어 계정·서명 키·업로드는 사장님**. 출시 지시는 아직 없다("아직 준비만")
 - `winteri-ceo` — 여러 사이트에 걸친 일을 쪼개고 조정
 
 ## 지시를 내릴 때
@@ -59,7 +59,7 @@ Winteri 플릿의 **허브**입니다. 사이트 코드를 직접 들고 있지 
   - 홈의 `ver` 배지는 **v2 이상만** 답니다. 그래서 **홈에 `v1` 배지는 0개**입니다. 홈의 배지 없는 카드 47개 = **v1 45개 + 배지를 빠뜨린 v2 2개**(`dot-count` · `arrow-focus`).
   - 상세 페이지의 `v1` 은 배지가 아니라 **변경 이력의 첫 줄**입니다 — `v1 처음 공개 2026년 11월 16일 11:57` 같은 공개일 기록이고 68개 전부에 있습니다. **지우지 마십시오.**
   - 총괄 지시로만 하는 것은 **`dot-count`·`arrow-focus` 의 v2 배지 추가**입니다(홈 6개 파일 마크업). 전에 "v1 배지 47개 제거" 라고 적혀 있던 것은 할 일 자체가 잘못 적힌 것이었습니다.
-  - 고도화 대기열은 **v1 23개**입니다(2026-12-18 balance-scale, 같은 날 사장님 지시로 ball-sort·hotteok-flip·island-bridges·sled-slide, 이어서 dots-boxes·lamp-light·tangerine-snow·make-24 가 v2 — 2026-12-12 nonogram·skyline·ice-breaker·cup-shuffle, 12-13 tower-stack·hanoi·maze, 12-14 gift-catch, 12-15 fridge-memory·shadow-match·penguin-parade·four-in-a-row, 12-17 snowball-roll 이 v2 가 됨 — v1 23·v2 41·v3 4). 고도화 배치가 game 차례에 여기서 고릅니다. **공개 30일 안의 v1 은 고르지 않습니다**(12-18 sled-slide 는 12-10 공개인데 골랐습니다 — 공개일은 각 게임 `g-ver` 의 v1 줄). 새 콘텐츠 배치로 만든 게임(2026-12-14 `cube-stack`, 전체 69개 — v1 24)은 v1 이지만 공개 30일 안이라 대기열에 넣지 않습니다(`cube-stack` 은 2027-01-13 부터).
+  - 고도화 대기열은 **v1 19개**입니다(2026-12-18 balance-scale, 같은 날 사장님 지시로 ball-sort·hotteok-flip·island-bridges·sled-slide, 이어서 dots-boxes·lamp-light·tangerine-snow·make-24, 이어서 angle-eye·snowball-nim·switch-off·color-spread 가 v2 — 2026-12-12 nonogram·skyline·ice-breaker·cup-shuffle, 12-13 tower-stack·hanoi·maze, 12-14 gift-catch, 12-15 fridge-memory·shadow-match·penguin-parade·four-in-a-row, 12-17 snowball-roll 이 v2 가 됨 — v1 19·v2 45·v3 4). 고도화 배치가 game 차례에 여기서 고릅니다. **공개 30일 안의 v1 은 고르지 않습니다**(12-18 sled-slide 는 12-10 공개인데 골랐습니다 — 공개일은 각 게임 `g-ver` 의 v1 줄). 새 콘텐츠 배치로 만든 게임(2026-12-14 `cube-stack`, 전체 69개 — v1 20)은 v1 이지만 공개 30일 안이라 대기열에 넣지 않습니다(`cube-stack` 은 2027-01-13 부터).
   - **game 고도화는 3D 요소와 재미 요소를 함께 넣습니다** — 사장님 지시(2026-12-12). 기준 구현은 `skyline`(CSS 3D, 입체가 풀이 도구)과 `ice-breaker`(canvas 원근, 층 높이가 남은 타격 수·연속 깨기·도전 과제)입니다. 3D 는 판단 재료나 손맛이어야 하고, 외부 CDN 금지, 감속 모드·2D 대체 경로 필수. 가짜 순위표·무작위 보상·출석 보상은 넣지 않습니다.
   - **스크립트 최상위 `function`·`var` 이름이 `window` 속성과 겹치면 안 됩니다.** `ice-breaker` 의 `screenX`, `water-pipes` 의 `closed` 가 실제로 덮어써 AdSense 광고 요청에 함수 소스가 실려 나갔습니다. 68개 전수 대조 결과 그 둘뿐이었고 고쳤습니다(`439d61d`·`4d4dc0b`).
 - 콘텐츠를 추가·고도화한 보고에 **업데이트 영역 기재가 빠져 있으면 받지 않고 되돌려 보냅니다.**
