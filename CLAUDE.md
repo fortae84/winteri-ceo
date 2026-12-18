@@ -28,7 +28,6 @@ Winteri 플릿의 **허브**입니다. 사이트 코드를 직접 들고 있지 
 
 - `winteri-infra` / `winteri-intro` / `winteri-quiz` / `winteri-game` / `winteri-life` / `winteri-tool` / `winteri-fortune` — 각 폴더 담당
   - `winteri-fortune` 정의는 2026-12-14 세션 중에 만들었다. 정의 파일을 넣고 잠시 뒤 같은 세션에서도 에이전트 종류로 떴다(그 전에 띄운 첫 제작 작업은 general-purpose 에이전트에게 정의 파일을 읽게 해서 돌렸다).
-- `winteri-playstore` — 앱 출시 준비(2026-12-18 정의). 앱은 **Flutter 웹뷰 앱**으로 `/home/fortae/winteri/winteri-appstore` 에 있다(사장님 지시 "flutter로 각각의 컨텐츠 메인 페이지 호출하는 모바일앱", 같은 날 총괄이 만듦 — `shell/` 공용 웹뷰 + `game/ fortune/ tool/ life/ quiz/`). 배포 대상은 **game·fortune·tool·life·quiz 다섯 곳**(intro·land 제외). Flutter SDK·Android SDK·Xcode 가 아직 없어 **한 번도 컴파일하지 않았다** — 설치(내려받기)는 승인 항목. **스토어 계정·서명 키·업로드는 사장님**. 출시 지시는 아직 없다("아직 준비만")
 - `winteri-ceo` — 여러 사이트에 걸친 일을 쪼개고 조정
 
 ## 지시를 내릴 때
