@@ -28,7 +28,7 @@ Winteri 플릿의 **허브**입니다. 사이트 코드를 직접 들고 있지 
 
 - `winteri-infra` / `winteri-intro` / `winteri-quiz` / `winteri-game` / `winteri-life` / `winteri-tool` / `winteri-fortune` — 각 폴더 담당
   - `winteri-fortune` 정의는 2026-12-14 세션 중에 만들었다. 정의 파일을 넣고 잠시 뒤 같은 세션에서도 에이전트 종류로 떴다(그 전에 띄운 첫 제작 작업은 general-purpose 에이전트에게 정의 파일을 읽게 해서 돌렸다).
-- `winteri-playstore` — 사이트를 Google Play 앱(TWA)으로 내는 준비(2026-12-18 사장님 지시로 정의). 작업공간 `/home/fortae/winteri/winteri-android`(첫 지시 때 만든다). 등록정보·그래픽·데이터 보안/콘텐츠 등급 답안·점검표·서명 전 빌드까지 하고, **Play Console·서명 키·도구 설치는 사장님**. 어느 사이트를 앱으로 낼지 아직 정하지 않았다. `/.well-known/assetlinks.json` 은 지금 nginx 의 점 경로 차단(`location ~ /\.`)에 걸려 404 라 infra 예외가 필요하다(클러스터 변경, 승인 항목)
+- `winteri-playstore` — 사이트를 Google Play 앱(TWA)으로 내는 준비(2026-12-18 사장님 지시로 정의). 작업공간 `/home/fortae/winteri/winteri-android`(첫 지시 때 만든다). 등록정보·그래픽·데이터 보안/콘텐츠 등급 답안·점검표·서명 전 빌드까지 하고, **Play Console·서명 키·도구 설치는 사장님**. 배포 대상은 **game·fortune·tool·life·quiz 다섯 곳**(사장님 결정 2026-12-18, intro·land 제외). 시작은 아직 하지 않는다("아직 준비만"). `/.well-known/assetlinks.json` 은 지금 nginx 의 점 경로 차단(`location ~ /\.`)에 걸려 404 라 infra 예외가 필요하다(클러스터 변경, 승인 항목)
 - `winteri-ceo` — 여러 사이트에 걸친 일을 쪼개고 조정
 
 ## 지시를 내릴 때
