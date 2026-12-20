@@ -313,6 +313,10 @@ def check_site(site, args, R):
             xl = cross_lang_links(h, lang) if lang != "?" else []
             if xl:
                 link_bad.append(f"{rel}: {len(xl)}개 — {', '.join(sorted(set(xl))[:3])}")
+        elif site == "intro":
+            # 소개 사이트에는 광고를 싣지 않는다(사장님 지시 2026-12-20). 소유권 확인용 메타는 광고가 아니다.
+            if "adsbygoogle" in h:
+                ads_bad.append(rel)
         elif rel.count("/") >= 1 and "adsbygoogle" not in h:
             ads_ko_missing.append(rel)
         g_at, ext_at = h.find("data-local-guard"), min([x for x in (h.find("googlesyndication.com/pagead"), h.find("googletagmanager.com")) if x >= 0], default=-1)
@@ -354,7 +358,7 @@ def check_site(site, args, R):
     report(link_bad, "번역본인데 같은 사이트의 다른 언어판으로 가는 링크가 있는 파일", "번역본의 같은 사이트 링크는 모두 그 언어판")
     report(empty_bad, "빈 data-l span 이 새로 생긴 파일", "빈 문구 없음")
     report(kor_left, "번역본 본문에 한글이 새로 늘어난 파일 — 의도한 원어 병기인지 확인", "번역본에 한글이 새로 늘지 않음", "w")
-    report(ads_bad, "번역본에 광고 스크립트가 있는 파일", "광고는 번역본에 없음")
+    report(ads_bad, "광고 스크립트가 있으면 안 되는 파일(번역본, 소개 사이트 전체)", "광고는 번역본과 소개 사이트에 없음")
     if ads_ko_missing:
         R.w(f"광고 스크립트가 없는 한국어 콘텐츠 {len(ads_ko_missing)}개 — 아직 얇아서 일부러 뺀 쪽인지 확인")
         for x in ads_ko_missing[:4]:
