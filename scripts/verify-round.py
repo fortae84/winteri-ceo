@@ -249,6 +249,25 @@ def check_site(site, args, R):
     if git(repo, "remote") and git(repo, "remote").strip():
         R.w("리모트가 있다 — 원격 추가는 사람 승인 항목이다")
 
+    # 리다이렉트 금지(contracts/리다이렉트-금지.md, 사장님 지시 2026-12-21) — 범위와 상관없이 폴더 전체를 본다
+    redir = []
+    for d, ds, fs in os.walk(repo):
+        ds[:] = [x for x in ds if not x.startswith(".") and x not in ("node_modules", "vendor", "fonts")]
+        for f in fs:
+            if not f.endswith((".html", ".js")):
+                continue
+            t = read(os.path.join(d, f)) or ""
+            why = [n for n, pat in (("meta refresh", r'http-equiv="refresh"'), ("location.replace", r"location\.replace\("),
+                                    ("주소에 lang 쿼리", r'searchParams\.set\("lang"')) if re.search(pat, t)]
+            if why:
+                redir.append(f"{os.path.relpath(os.path.join(d, f), repo)}: {', '.join(why)}")
+    if redir:
+        R.e(f"페이지를 다른 주소로 옮기는 코드가 있는 파일 {len(redir)}개 — contracts/리다이렉트-금지.md")
+        for x in redir[:5]:
+            R.i(x)
+    else:
+        R.ok("페이지를 옮기는 코드 없음(meta refresh · location.replace · ?lang= 주소)")
+
     # 범위
     if args.full:
         files = sorted(os.path.relpath(p, repo) for p in glob.glob(f"{repo}/**/index.html", recursive=True))
