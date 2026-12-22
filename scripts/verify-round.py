@@ -249,6 +249,17 @@ def check_site(site, args, R):
     if git(repo, "remote") and git(repo, "remote").strip():
         R.w("리모트가 있다 — 원격 추가는 사람 승인 항목이다")
 
+    # 바닥글 언어 링크(contracts/언어-링크.md, 2026-12-22) — 번역 페이지가 링크로 닿게
+    if site != "land":
+        nolang = [os.path.relpath(p, repo) for p in glob.glob(f"{repo}/**/index.html", recursive=True)
+                  if len(re.findall(r'<a [^>]*hreflang=', (re.search(r'<nav class="foot-lang".*?</nav>', read(p) or "", re.S) or [""])[0])) != 5]
+        if nolang:
+            R.e(f"바닥글 언어 링크(foot-lang 5개)가 없는 파일 {len(nolang)}개 — scripts/apply-lang-links.py 로 맞춘다")
+            for x in nolang[:4]:
+                R.i(x)
+        else:
+            R.ok("모든 페이지 바닥글에 언어 링크 5개")
+
     # 리다이렉트 금지(contracts/리다이렉트-금지.md, 사장님 지시 2026-12-21) — 범위와 상관없이 폴더 전체를 본다
     redir = []
     for d, ds, fs in os.walk(repo):
