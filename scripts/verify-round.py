@@ -312,6 +312,7 @@ def check_site(site, args, R):
     # 페이지별
     lang_bad, empty_bad, ads_bad, ads_ko_missing, kor_left, coll, synt, newhost = [], [], [], [], [], [], [], []
     font_bad, link_bad, tag_bad, old_bad = [], [], [], []
+    badge_bad = []
     # 사이트가 내부 글꼴로 넘어갔는지 — 한국어 홈에 외부 글꼴이 없으면 넘어간 것이다
     site_converted = not ext_fonts(cur("index.html") or "")
     for rel in pages:
@@ -345,6 +346,10 @@ def check_site(site, args, R):
         ol = re.findall(r'href="(https?://(?:www\.)?winteri\.co\.kr/(?:updates|tests|games|tools|calc|calculators|guides|topics)(?:[/?#][^"]*)?)"', h)
         if ol:
             old_bad.append(f"{rel}: {', '.join(sorted(set(ol))[:2])}")
+        # new·upd 배지는 날짜(data-d)를 달고 5일 뒤 스스로 숨는다(사장님 지시 2026-12-22)
+        bd = re.findall(r'<span class="badge (?:new|upd)"([^>]*)>', h)
+        if bd and (any(not re.search(r'data-d="\d{4}-\d\d-\d\d"', x) for x in bd) or "data-badge-days" not in h[:h.find("</head>")]):
+            badge_bad.append(rel)
         f_new = ext_fonts(h)
         if f_new and (args.full or site_converted or len(f_new) > len(ext_fonts(old) if old else [])):
             font_bad.append(rel)
@@ -377,6 +382,7 @@ def check_site(site, args, R):
     report(link_bad, "번역본인데 같은 사이트의 다른 언어판으로 가는 링크가 있는 파일", "번역본의 같은 사이트 링크는 모두 그 언어판")
     report(empty_bad, "빈 data-l span 이 새로 생긴 파일", "빈 문구 없음")
     report(kor_left, "번역본 본문에 한글이 새로 늘어난 파일 — 의도한 원어 병기인지 확인", "번역본에 한글이 새로 늘지 않음", "w")
+    report(badge_bad, "new·upd 배지에 날짜(data-d)나 5일 뒤 숨기는 한 줄이 없는 파일 — scripts/apply-badge.py 로 맞춘다", "new·upd 배지는 모두 날짜가 있고 5일 뒤 숨는다")
     report(ads_bad, "광고 스크립트가 있으면 안 되는 파일(번역본, 소개 사이트 전체)", "광고는 번역본과 소개 사이트에 없음")
     if ads_ko_missing:
         R.w(f"광고 스크립트가 없는 한국어 콘텐츠 {len(ads_ko_missing)}개 — 아직 얇아서 일부러 뺀 쪽인지 확인")
