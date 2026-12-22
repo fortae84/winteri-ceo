@@ -340,7 +340,8 @@ def check_site(site, args, R):
         elif rel.count("/") >= 1 and "adsbygoogle" not in h:
             ads_ko_missing.append(rel)
         g_at, ext_at = h.find("data-local-guard"), min([x for x in (h.find("googlesyndication.com/pagead"), h.find("googletagmanager.com")) if x >= 0], default=-1)
-        if "G-VJLSV3KN3W" in h or g_at < 0 or 0 <= ext_at < g_at:
+        own_ga = {"quiz": ["G-DPFNDFEJZJ"], "life": ["G-X0V3ZLW9L6"], "tool": ["G-1Q79LKJ0YS"], "fortune": ["G-PZ1CK3B0JZ"]}.get(site, [])
+        if "G-VJLSV3KN3W" in h or re.findall(r"gtag\('config', ?'(G-[A-Z0-9]+)'", h) != own_ga or g_at < 0 or 0 <= ext_at < g_at:
             tag_bad.append(rel)
         # www 아래 옛 주소(2026-12-17 사장님 결정으로 연결 없이 404) 로 가는 링크
         ol = re.findall(r'href="(https?://(?:www\.)?winteri\.co\.kr/(?:updates|tests|games|tools|calc|calculators|guides|topics)(?:[/?#][^"]*)?)"', h)
@@ -388,7 +389,7 @@ def check_site(site, args, R):
         R.w(f"광고 스크립트가 없는 한국어 콘텐츠 {len(ads_ko_missing)}개 — 아직 얇아서 일부러 뺀 쪽인지 확인")
         for x in ads_ko_missing[:4]:
             R.i(x)
-    report(tag_bad, "태그 계약서(contracts/측정-광고-태그.md)와 다른 파일 — scripts/apply-tags.py 로 맞춘다", "로컬 차단 한 줄이 광고·분석보다 앞에 있고 없어진 GA4 ID 가 없음")
+    report(tag_bad, "태그 계약서(contracts/측정-광고-태그.md)와 다른 파일 — scripts/apply-tags.py 로 맞춘다", "로컬 차단 한 줄이 광고·분석보다 앞에 있고, GA4 는 그 사이트 속성 ID 만")
     report(old_bad, "없앤 옛 주소(www 의 /updates/·/tests/ 등)로 가는 링크가 있는 파일", "없앤 옛 주소로 가는 링크 없음")
     report(coll, "스크립트 최상위 이름이 window 속성을 덮는 파일", "window 이름 충돌 없음")
     report(font_bad, "외부에서 글꼴을 받아 오는 파일 — 플릿 규칙: 글꼴은 사이트 안 /fonts/ 에서만", "외부 글꼴 참조 없음")
