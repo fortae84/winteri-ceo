@@ -14,7 +14,7 @@ LANGS = ('ko', 'en', 'ja', 'zh', 'ru', 'es')
 SITES = ('game', 'quiz', 'life', 'tool', 'fortune', 'intro')
 NOTE = {
     'game': ('진행 상황과 최고 기록은 이 브라우저에만 저장됩니다.', 'Your progress and best scores are saved only in this browser.', '進行状況と最高記録はこのブラウザだけに保存されます。', '进度和最佳纪录只保存在本浏览器中。', 'Прогресс и рекорды хранятся только в этом браузере.', 'Tu progreso y tus récords se guardan solo en este navegador.'),
-    'quiz': ('테스트 결과는 재미와 자기 이해를 위한 참고용입니다.', 'Results are for fun and self-reflection only.', '診断結果は楽しみと自己理解のための参考です。', '测试结果仅供娱乐和自我了解参考。', 'Результаты — только для развлечения и самопознания.', 'Los resultados son solo para divertirse y reflexionar.'),
+    'quiz': ('테스트 결과는 재미와 자기 이해를 위한 참고용입니다. 답변은 서버로 보내지 않고, 결과는 공유 링크를 만들 때만 그 주소에 담깁니다.', 'Results are for fun and self-reflection only. Your answers are not sent to a server; results go into a link only when you share one.', '診断結果は楽しみと自己理解のための参考です。回答はサーバーに送信せず、結果は共有リンクを作ったときだけその URL に入ります。', '测试结果仅供娱乐和自我了解参考。你的回答不会发送到服务器，只有生成分享链接时结果才会写入该链接。', 'Результаты — только для развлечения и самопознания. Ответы не отправляются на сервер, а результат попадает в ссылку, только если вы ею делитесь.', 'Los resultados son solo para divertirse y reflexionar. Tus respuestas no se envían a ningún servidor; el resultado solo va en el enlace si lo compartes.'),
     'life': ('계산 결과는 참고용이며 실제와 다를 수 있습니다.', 'Results are for reference only and may differ from the actual figures.', '計算結果は参考用で、実際とは異なる場合があります。', '计算结果仅供参考，可能与实际不同。', 'Результаты справочные и могут отличаться от реальных.', 'Los resultados son orientativos y pueden diferir de los reales.'),
     'guide': ('제도는 바뀔 수 있으니 신청·신고 전에 관계 기관에서 확인하세요.', 'Rules can change, so check with the relevant office before you apply or file.', '制度は変わることがあります。申請・申告の前に関係機関で確認してください。', '制度可能会变，申请或申报前请向相关机构确认。', 'Правила могут измениться: перед подачей уточните их в соответствующем ведомстве.', 'Las normas pueden cambiar: confírmalas con el organismo correspondiente antes de solicitar o declarar.'),
     'tool': ('결과와 조회 정보는 참고용입니다.', 'Results and lookups are for reference only.', '結果と照会情報は参考用です。', '结果和查询信息仅供参考。', 'Результаты носят справочный характер.', 'Los resultados son solo orientativos.'),
@@ -35,7 +35,10 @@ def name_of(s, site, rel):
         return text(m.group(2))
     if site == 'intro':
         m = re.search(r'<h1\b[^>]*>(.*?)</h1>', s, re.S)
-        return text(m.group(1)) if m and rel != 'index.html' and rel[3:] != 'index.html' else 'Winteri'
+        if not m or rel == 'index.html' or rel[3:] == 'index.html':
+            return 'Winteri'
+        w = text(m.group(1)).split(' ')      # 'Winna WINNA' 처럼 같은 말이 잇따르면 하나만
+        return ' '.join(x for i, x in enumerate(w) if not i or x.lower() != w[i - 1].lower())
     m = re.search(r'class="brand-sub">(.*?)</span>\s*</', s, re.S)
     if m and text(m.group(1)):
         return 'Winteri ' + text(m.group(1))
