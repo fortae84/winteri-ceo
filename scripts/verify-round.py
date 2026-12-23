@@ -260,6 +260,18 @@ def check_site(site, args, R):
         else:
             R.ok("모든 페이지 바닥글에 언어 링크 5개")
 
+    # 바닥글에 소개 사이트로 가는 '소개' 링크 금지(사장님 지시 2026-12-23) — 문의·개인정보처리방침·이용약관은 남긴다
+    if site not in ("intro", "land"):
+        pat = re.compile(r'href="https://www\.winteri\.co\.kr/(?:(?:en|ja|zh|ru|es)/)?(?:about/[^"]*|characters/[^"]*|#[^"]*)?"')
+        intro_links = [os.path.relpath(p, repo) for p in glob.glob(f"{repo}/**/*.html", recursive=True)
+                       if any(pat.search(x) for x in re.findall(r"<footer\b.*?</footer>", read(p) or "", re.S))]
+        if intro_links:
+            R.e(f"바닥글에 소개 사이트 링크(소개·캐릭터·FAQ·첫 화면)가 있는 파일 {len(intro_links)}개 — scripts/apply-footer.py 로 뺀다")
+            for x in intro_links[:4]:
+                R.i(x)
+        else:
+            R.ok("바닥글에 소개 링크 없음")
+
     # 리다이렉트 금지(contracts/리다이렉트-금지.md, 사장님 지시 2026-12-21) — 범위와 상관없이 폴더 전체를 본다
     redir = []
     for d, ds, fs in os.walk(repo):
