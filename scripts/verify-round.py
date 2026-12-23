@@ -260,17 +260,22 @@ def check_site(site, args, R):
         else:
             R.ok("모든 페이지 바닥글에 언어 링크 5개")
 
-    # 바닥글에 소개 사이트로 가는 '소개' 링크 금지(사장님 지시 2026-12-23) — 문의·개인정보처리방침·이용약관은 남긴다
-    if site not in ("intro", "land"):
-        pat = re.compile(r'href="https://www\.winteri\.co\.kr/(?:(?:en|ja|zh|ru|es)/)?(?:about/[^"]*|characters/[^"]*|#[^"]*)?"')
-        intro_links = [os.path.relpath(p, repo) for p in glob.glob(f"{repo}/**/*.html", recursive=True)
-                       if any(pat.search(x) for x in re.findall(r"<footer\b.*?</footer>", read(p) or "", re.S))]
-        if intro_links:
-            R.e(f"바닥글에 소개 사이트 링크(소개·캐릭터·FAQ·첫 화면)가 있는 파일 {len(intro_links)}개 — scripts/apply-footer.py 로 뺀다")
-            for x in intro_links[:4]:
+    # 바닥글은 그 콘텐츠 이름·안내, 언어, 문의·개인정보처리방침·이용약관뿐(contracts/바닥글.md, 사장님 지시 2026-12-23)
+    if site != "land":
+        ok_href = re.compile(r'^(?:(?:https://www\.winteri\.co\.kr)?/(?:contact|privacy|terms)/(?:(?:en|ja|zh|ru|es)/)?|https://db-ip\.com)$')
+        wrong = []
+        for p in glob.glob(f"{repo}/**/*.html", recursive=True):
+            for x in re.findall(r"<footer\b.*?</footer>", read(p) or "", re.S):
+                y = re.sub(r'<nav class="foot-lang".*?</nav>', "", x, flags=re.S)
+                hs = re.findall(r'<a\b[^>]*href="([^"]*)"', y)
+                if 'class="foot-note"' not in x or any(not ok_href.match(h) for h in hs) or sum("/privacy/" in h for h in hs) != 1:
+                    wrong.append(os.path.relpath(p, repo))
+        if wrong:
+            R.e(f"바닥글에 콘텐츠 목록·사이트 링크가 있거나 정책 링크가 없는 파일 {len(wrong)}개 — scripts/apply-footer.py 로 맞춘다")
+            for x in wrong[:4]:
                 R.i(x)
         else:
-            R.ok("바닥글에 소개 링크 없음")
+            R.ok("바닥글은 콘텐츠 이름·안내, 언어, 정책 링크뿐")
 
     # 리다이렉트 금지(contracts/리다이렉트-금지.md, 사장님 지시 2026-12-21) — 범위와 상관없이 폴더 전체를 본다
     redir = []
