@@ -19,7 +19,7 @@ await new Promise(r => sv.listen(0, '127.0.0.1', r)); const O = `http://127.0.0.
 const c = spawn('google-chrome', ['--headless=new', '--remote-debugging-port=' + dp, '--user-data-dir=' + prof, '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', 'about:blank'], { stdio: 'ignore' });
 const end = async n => { c.kill(); sv.close(); await sl(800); fs.rmSync(prof, { recursive: true, force: true }); process.exit(n); }; process.on('SIGINT', () => end(1)); process.on('SIGTERM', () => end(1));
 const M = `const V=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'};const m=document.querySelector('main')||document.body;
-const act=[...m.querySelectorAll('input:not([type=hidden]),select,textarea,button,a.btn,.btn')].filter(V).filter(e=>!e.closest('[class*=crumb],[class*=fav]')&&!/^☆/.test(e.textContent.trim()));
+const act=[...m.querySelectorAll('input:not([type=hidden]),select,textarea,button,a.btn,.btn')].filter(V).filter(e=>!e.closest('main [class*=crumb],main [class*=fav]')&&!/^☆/.test(e.textContent.trim()));
 const F={};let small=0,smEx='';const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const t=n.data.trim(),p=n.parentElement;if(!t||!p||/SCRIPT|STYLE|NOSCRIPT|TITLE/.test(p.tagName)||p.closest('svg')||!V(p))continue;const z=Math.round(parseFloat(getComputedStyle(p).fontSize)*10)/10;F[z]=(F[z]||0)+t.length;if(z<12){small++;smEx||(smEx=t.slice(0,14)+'@'+z)}}
 return {h:document.documentElement.scrollHeight,act:act.length?Math.round(act[0].getBoundingClientRect().top+scrollY):-1,ov:document.documentElement.scrollWidth-innerWidth,sizes:Object.keys(F).length,F,small,smEx}`;
 let bad = 0; const out = [];
