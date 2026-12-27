@@ -12,7 +12,7 @@
 
 종료 코드: 오류(✗)가 하나라도 있으면 1, 없으면 0. 경고(△)는 사람이 판단한다.
 """
-import argparse, glob, hashlib, os, re, subprocess, sys, tempfile
+import argparse, glob, hashlib, json, os, re, subprocess, sys, tempfile
 import xml.dom.minidom as minidom
 
 ROOT = "/home/fortae/winteri"
@@ -230,6 +230,175 @@ def group_files(repo, g):
             for L in ALL_LANGS}
 
 
+# ── 계약서 검사 (2026-12-27) ─────────────────────────────────────────
+# 로고 · 즐겨찾기 · 홈 목록 · 홈 첫 화면 · 운세 결과. 기계로 옳고 그름이 갈리는 것만 본다.
+# 모양·말투·화면 높이처럼 눈으로 봐야 하는 것은 각 계약서의 '다 됐는지 재는 법' 그대로 사람이 본다.
+FAV_CASES = [("/color-match/", "/color-match/"), ("/color-match", "/color-match/"), ("/color-match/ja/", "/color-match/"),
+             ("/calc/salary/ru/index.html", "/calc/salary/"), ("/maze/index.html", "/maze/"), ("//maze//", "/maze/"), ("/", "/"), ("/en/", "/")]
+SCI = {"ko": "과학적", "en": "scientific", "ja": "科学的", "zh": "科学", "ru": "научн", "es": "científic"}
+POPULAR = re.compile("인기|많이 찾|자주 찾|popular|most (?:used|played)|人気|热门|熱門|популярн", re.I)
+
+def nocom(h):
+    return re.sub(r"<!--.*?-->", "", h or "", flags=re.S)
+
+def tag_block(h, name, at):
+    """at 자리에서 시작하는 <name …> 의 닫는 태그까지."""
+    d = 0
+    for m in re.finditer(rf"<(/?){name}\b[^>]*>", h[at:]):
+        d += -1 if m.group(1) else 1
+        if d == 0:
+            return h[at:at + m.end()]
+    return h[at:]
+
+def fav_norm(js):
+    """site.js 의 즐겨찾기 norm() 을 떼어 실제로 돌려 본다. 틀린 것들을 돌려준다."""
+    m = re.search(r"const norm = \(p\) =>.*?;[ \t]*(?://[^\n]*)?\n", js, re.S)
+    if not m:
+        return ["norm() 을 찾지 못함"]
+    code = m.group(0) + f"\nconsole.log(JSON.stringify({[a for a, _ in FAV_CASES]!r}.map(norm)))"
+    r = subprocess.run(["node", "-e", code], capture_output=True, text=True)
+    if r.returncode != 0:
+        return ["norm() 을 돌리지 못함"]
+    return [f"{a} → {got} (기대 {want})" for (a, want), got in zip(FAV_CASES, json.loads(r.stdout)) if got != want]
+
+def check_contracts(site, repo, R):
+    def verdict(bad, name, good):
+        if bad:
+            R.e(f"{name} — 어긋난 것 {len(bad)}개")
+            for x in bad[:5]:
+                R.i(x)
+            if len(bad) > 5:
+                R.i(f"… 외 {len(bad) - 5}개")
+        else:
+            R.ok(good)
+    pages = {os.path.relpath(p, repo): read(p) or "" for p in glob.glob(f"{repo}/**/index.html", recursive=True)}
+    homes = {L: nocom(pages.get("index.html" if L == "ko" else f"{L}/index.html")) for L in ALL_LANGS}
+    logo_dir = os.path.join(HERE, "..", "contracts", "logo")
+
+    # 로고.md — 원본 그림 그대로, 머리글 로고는 그 언어 홈으로, 머리글에 다른 링크 없음
+    bad = []
+    src = {s: read(os.path.join(logo_dir, f"{s}.svg")) for s in SITES if s != "intro"}
+    if site == "intro":
+        bad += [f"img/site-{s}.svg 가 contracts/logo/{s}.svg 와 다르다" for s, x in src.items() if read(f"{repo}/img/site-{s}.svg") != x]
+    elif read(f"{repo}/favicon.svg") != src[site]:
+        bad.append(f"favicon.svg 가 contracts/logo/{site}.svg 와 다르다")
+    for rel, h in pages.items():
+        m = re.search(r"<header\b.*?</header>", h, re.S)
+        if not m:
+            bad.append(f"{rel}: 머리글 없음"); continue
+        L = served(h) or "ko"
+        a = re.findall(r"<a\b[^>]*>", nocom(m.group(0)))
+        brand = [x for x in a if re.search(r'class="(?:[^"]* )?(?:brand|logo)[ "]', x)]
+        home = "/" if L == "ko" else f"/{L}/"
+        if len(brand) != 1 or f'href="{home}"' not in brand[0]:
+            bad.append(f"{rel}: 머리글 로고가 {home} 로 가지 않는다")
+        elif site != "intro" and "brand-sub" not in m.group(0):
+            bad.append(f"{rel}: 로고 옆 사이트 이름(.brand-sub)이 없다")
+        nav = re.search(r"<nav\b.*?</nav>", m.group(0), re.S)
+        if site != "intro" and nav and "<a " in nav.group(0):   # 소개 사이트 머리글에는 소개·문의 메뉴가 있다
+            bad.append(f"{rel}: 머리글 nav 에 링크가 있다")
+    verdict(bad, "로고(contracts/로고.md)", "로고 그림이 원본 그대로이고 머리글 로고는 그 언어 홈으로")
+
+    # 즐겨찾기.md — 경로 정규화·저장 형식, 모든 콘텐츠가 6개 언어 홈의 카드로 있어야 담은 것이 보인다
+    if site == "intro":
+        return
+    js = read(f"{repo}/site.js") or ""
+    bad = [f"site.js: {x}" for x in fav_norm(js)]
+    for need, why in (('"winteri-fav"', "저장 이름 winteri-fav 가 없다"), ("slice(0, 60)", "최대 60개 제한이 없다"),
+                      ("Array.isArray(raw)", "저장값이 배열이 아닐 때의 방어가 없다")):
+        if need not in js:
+            bad.append(f"site.js: {why}")
+    is_content = (lambda g: re.fullmatch(r"(?:calc|guides)/[\w-]+", g)) if site == "life" else (lambda g: re.fullmatch(r"[\w-]+", g))
+    contents = {f"/{g}/" for g in map(group_of, pages) if g and is_content(g)}
+    cards = {}
+    for L, h in homes.items():
+        if not h:
+            bad.append(f"{L} 홈이 없다"); continue
+        if 'id="fav"' not in h or "fav-hub" not in h:
+            bad.append(f"{L} 홈에 즐겨찾기 칸(#fav.fav-hub)이 없다")
+        cards[L] = [re.sub(r"/(en|ja|zh|ru|es)/$", "/", m.group(1)) for t in re.findall(r"<a\b[^>]*>", main_part(h))
+                    if re.search(r'class="[^"]*\btool\b', t) and "data-clone" not in t for m in [re.search(r'href="(/[^"#?]*)"', t)] if m]
+        lost = sorted(contents - set(cards[L]))
+        if lost:
+            bad.append(f"{L} 홈에 카드가 없는 콘텐츠 {len(lost)}개(담아도 보이지 않는다): {', '.join(lost[:4])}")
+    verdict(bad, "즐겨찾기(contracts/즐겨찾기.md)", f"즐겨찾기 경로·저장 형식이 맞고, 콘텐츠 {len(contents)}개가 6개 언어 홈에 카드로 있음")
+
+    # 홈-목록.md — 카드는 마크업에 한 번씩, 언어마다 같은 카드·같은 차례, 칩은 있는 묶음으로
+    if site in ("game", "quiz", "life"):
+        bad = []
+        for L, h in homes.items():
+            m = main_part(h)
+            dup = sorted({x for x in cards.get(L, []) if cards[L].count(x) > 1})
+            if dup:
+                bad.append(f"{L} 홈에 같은 카드가 두 번: {', '.join(dup[:3])}")
+            if cards.get(L) != cards.get("ko"):
+                bad.append(f"{L} 홈의 카드나 차례가 한국어 홈과 다르다")
+            nav = re.search(r'<nav class="hub-tabs".*?</nav>', m, re.S)
+            chips = re.findall(r'<a\b[^>]*href="#([^"]+)"[^>]*>', nav.group(0)) if nav else []
+            ids = set(re.findall(r'\bid="([^"]+)"', m))
+            if not chips:
+                bad.append(f"{L} 홈에 골라 보기 칩이 없다")
+            elif [c for c in chips if c not in ids]:
+                bad.append(f"{L} 홈의 칩이 없는 묶음을 가리킨다: {[c for c in chips if c not in ids][:3]}")
+            elif 'aria-current="true"' not in re.search(r"<a\b[^>]*>", nav.group(0)).group(0):
+                bad.append(f"{L} 홈의 첫 칩(전체)이 골라진 상태가 아니다")
+            at = m.find('aria-labelledby="start-h"')
+            sec = tag_block(m, "section", m.rfind("<section", 0, at)) if at >= 0 else ""
+            n = len(re.findall(r"<a\b[^>]*href=", sec))
+            if n != 6:
+                bad.append(f"{L} 홈의 '처음이면 이것부터' 카드가 {n}장이다(6장)")
+            w = POPULAR.search(visible_text(sec))
+            if w:
+                bad.append(f"{L} 홈의 '처음이면 이것부터' 에 근거 없는 말 '{w.group(0)}'")
+        verdict(bad, "홈 목록(contracts/홈-목록.md)", "홈 카드는 언어마다 같은 차례로 한 번씩, 칩은 모두 있는 묶음으로, 고른 카드 6장")
+
+    # 홈-첫화면.md — 미리보기 칸이 마크업에 있고, 그림은 사이트 안의 것으로 가볍게
+    bad = []
+    for L, h in homes.items():
+        m = main_part(h)
+        at = min([x for x in (m.find('aria-labelledby="start-h"'), m.find('id="pv"'), m.find('class="wrap picks"')) if x >= 0], default=-1)
+        if at < 0:
+            bad.append(f"{L} 홈에 대표 미리보기 칸이 없다"); continue
+        t0 = m.rfind("<", 0, at)
+        sec = tag_block(m, re.match(r"<(\w+)", m[t0:]).group(1), t0)
+        arts = [a for a in re.findall(r"<a\b.*?</a>", sec, re.S) if re.search(r'<img|<svg|aria-hidden="true"', a)]
+        if len(arts) < 3:
+            bad.append(f"{L} 홈의 미리보기 그림 카드가 {len(arts)}장이다(3장 이상)")
+        size = 0
+        for tag in re.findall(r"<img\b[^>]*>", sec):
+            u = (re.search(r'\ssrc="([^"]*)"', tag) or [0, ""])[1]
+            f = os.path.join(repo, u.split("?")[0].lstrip("/"))
+            if not u.startswith("/") or u.startswith("//") or not os.path.isfile(f):
+                bad.append(f"{L} 홈 미리보기 그림이 사이트 안에 없다: {u[:60]}"); continue
+            size += os.path.getsize(f)
+            if not (re.search(r'\swidth="\d', tag) and re.search(r'\sheight="\d', tag)):
+                bad.append(f"{L} 홈 미리보기 그림에 width·height 가 없다: {u}")
+        if size > 150 * 1024:
+            bad.append(f"{L} 홈 미리보기 그림이 {size // 1024}KB 다(150KB 이하)")
+        for tag in re.findall(r"<img\b[^>]*>", m):
+            if re.search(r'\ssrc="(?:https?:)?//', tag):
+                bad.append(f"{L} 홈에 바깥 그림: {tag[:80]}")
+    verdict(bad, "홈 첫 화면(contracts/홈-첫화면.md)", "홈 미리보기 그림 3장 이상, 사이트 안 그림만, 150KB 이하")
+
+    # 운세-결과.md — 공통 부품을 쓰고, 계산은 접고, 고지가 있다
+    if site == "fortune":
+        bad = []
+        for rel, h in pages.items():
+            if not group_of(rel):
+                continue
+            L, m = served(h) or "ko", main_part(nocom(h))
+            own = "".join(read(repo + u.split("?")[0]) or "" for u in re.findall(r'<script[^>]+src="(/[\w-]+/[^"]+\.js[^"]*)"', h))
+            if not re.search(r'<script[^>]+src="/rz\.js', h) or "WinteriRz" not in h + own:
+                bad.append(f"{rel}: 결과 공통 부품(/rz.js · WinteriRz)을 쓰지 않는다")
+            if "<details" not in h:
+                bad.append(f"{rel}: 접는 칸(<details>)이 하나도 없다")
+            if SCI.get(L, "") not in visible_text(m).lower():
+                bad.append(f"{rel}: 과학적 근거가 없다는 고지가 본문에 없다")
+        note = (read(f"{repo}/rz.js") or "").lower()
+        bad += [f"rz.js 의 결과 고지에 {L} 문장이 없다" for L, w in SCI.items() if w not in note]
+        verdict(bad, "운세 결과(contracts/운세-결과.md)", "운세 콘텐츠 모두 공통 결과 부품·접는 칸·근거 없음 고지가 있음")
+
+
 # ── 사이트 하나 ─────────────────────────────────────────────────────
 def check_site(site, args, R):
     repo = f"{ROOT}/winteri-{site}"
@@ -295,6 +464,9 @@ def check_site(site, args, R):
             R.i(x)
     else:
         R.ok("페이지를 옮기는 코드 없음(meta refresh · location.replace · ?lang= 주소)")
+
+    if site != "land":
+        check_contracts(site, repo, R)
 
     # 범위
     if args.full:
