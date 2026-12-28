@@ -390,13 +390,15 @@ def check_contracts(site, repo, R):
             own = "".join(read(repo + u.split("?")[0]) or "" for u in re.findall(r'<script[^>]+src="(/[\w-]+/[^"]+\.js[^"]*)"', h))
             if not re.search(r'<script[^>]+src="/rz\.js', h) or "WinteriRz" not in h + own:
                 bad.append(f"{rel}: 결과 공통 부품(/rz.js · WinteriRz)을 쓰지 않는다")
+            if "data-rz-pop" not in h:
+                bad.append(f"{rel}: 결과를 팝업으로 읽는 표시(data-rz-pop)가 없다")
             if "<details" not in h:
                 bad.append(f"{rel}: 접는 칸(<details>)이 하나도 없다")
             if SCI.get(L, "") not in visible_text(m).lower():
                 bad.append(f"{rel}: 과학적 근거가 없다는 고지가 본문에 없다")
         note = (read(f"{repo}/rz.js") or "").lower()
         bad += [f"rz.js 의 결과 고지에 {L} 문장이 없다" for L, w in SCI.items() if w not in note]
-        verdict(bad, "운세 결과(contracts/운세-결과.md)", "운세 콘텐츠 모두 공통 결과 부품·접는 칸·근거 없음 고지가 있음")
+        verdict(bad, "운세 결과(contracts/운세-결과.md)", "운세 콘텐츠 모두 공통 결과 부품·팝업·접는 칸·근거 없음 고지가 있음")
 
 
 # ── 사이트 하나 ─────────────────────────────────────────────────────
