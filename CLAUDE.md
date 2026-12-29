@@ -121,6 +121,7 @@ Winteri 플릿의 **허브**입니다. 사이트 코드를 직접 들고 있지 
   - 전역 이름은 VS Code 에 들어 있는 TypeScript 파서(`scripts/globals.js`)로 뽑아 `scripts/window-names.txt`(Chromium 빈 페이지에서 추출)와 대조합니다. 파서가 없으면 정규식으로 내려가 덜 정확합니다.
   - 내용이 좋은지, 기능이 실제로 동작하는지는 **보지 못합니다.** 그건 여전히 총괄이 읽고 플레이해서 봅니다.
 - **`scripts/seo-audit.py`**·**`scripts/seo-ld.py`** — Search Console 요소 정적 전수(읽기만). canonical·hreflang 상호참조·sitemap 빠짐/404·title·description 중복·깨진 링크·JSON-LD 파싱·번역본 JSON-LD 한글·FAQ 질문이 화면에 있는지 / Breadcrumb·Article·Organization 필수 항목과 주소, 제목·설명 길이. 2026-12-15·12-17·12-18 점검에 썼다. `# 빈 링크`(맨 위로)·제목 단계 건너뜀은 색인 문제가 아니라 그대로 둔다
+- **`scripts/thin-check.py`** — 한국어 쪽의 본문 글자 수와 서로 닮은 정도를 잰다(읽기만). AdSense "가치가 별로 없는 콘텐츠" 점검용. 약관을 빼면 1,500자 미만 0쪽, 가장 닮은 쌍 22%(2026-12-29).
 - **`scripts/sync-search.py`** — 사이트마다 든 `search.json` 사본을 각 사이트 HEAD 의 자기 항목으로 맞춥니다. `<사이트>` 만 주면 차이만 보여 주고, `<사이트> --write` 로 씁니다. 커밋 안 된 변경이 있는 사이트는 거부합니다. 쓰는 것은 그 사이트 에이전트가 합니다.
 - **`scripts/apply-lang-links.py`**·**`scripts/link-graph.py`** — 바닥글 언어 링크를 맞추고(`--write` 는 그 사이트 에이전트), www 홈에서 링크만 따라가 닿는 쪽 수와 들어오는 링크가 적은 쪽을 봅니다.
 - **`scripts/ui-check.mjs`** — `node scripts/ui-check.mjs <폴더> <경로…|--all --every 5>`. 첫 조작 자리·글자 크기 가짓수·12px 미만·가로 넘침을 휴대폰·PC 로 잽니다(읽기만, 크롬 하나). 화면을 고치면 전후를 잽니다.

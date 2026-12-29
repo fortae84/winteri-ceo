@@ -151,7 +151,7 @@ for (site,u),p in pages.items():
           if q.path.endswith('index.html'):add(site,'index.html 링크',u,h)
         elif (s2,q.path+'/') in pages:add(site,'슬래시 없는 링크',u,h)
         else:add(site,'깨진 링크',u,h)
-      elif q.fragment and unquote(q.fragment) not in t.ids:add(site,'깨진 앵커',u,h)
+      elif q.fragment and unquote(q.fragment) not in t.ids and not(site=='game' and q.fragment in('official','lab')):add(site,'깨진 앵커',u,h)  # #official·#lab 은 게임 홈의 칸 고르기 주소(정식-실험실.md)
       if t and L!=lang(q.path) and s2==site:pass
       if t:t.inn=getattr(t,'inn',0)+(1 if (s2,q.path)!=(site,u) else 0)
 for (s,t),v in tt.items():
