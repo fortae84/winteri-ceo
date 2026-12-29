@@ -261,6 +261,8 @@ def fav_norm(js):
         return ["norm() 을 돌리지 못함"]
     return [f"{a} → {got} (기대 {want})" for (a, want), got in zip(FAV_CASES, json.loads(r.stdout)) if got != want]
 
+UNFINISHED = re.compile(r"베타|개발 중|준비 중|미완성|공사 중|테스트 중|\bbeta\b|under construction|unfinished|coming soon|ベータ|開発中|準備中|未完成|开发中|测试版|建设中|\bбета\b|в разработке|en desarrollo|en construcción", re.I)
+
 def check_contracts(site, repo, R):
     def verdict(bad, name, good):
         if bad:
@@ -379,6 +381,38 @@ def check_contracts(site, repo, R):
             if re.search(r'\ssrc="(?:https?:)?//', tag):
                 bad.append(f"{L} 홈에 바깥 그림: {tag[:80]}")
     verdict(bad, "홈 첫 화면(contracts/홈-첫화면.md)", "홈 미리보기 그림 3장 이상, 사이트 안 그림만, 150KB 이하")
+
+    # 정식-실험실.md — 명단(.tools/official.txt)과 홈 카드·두 칸 개수·게임 쪽 표시가 같고, 덜 만든 것처럼 읽히는 말이 없다
+    if site == "game":
+        bad = []
+        raw = read(f"{repo}/.tools/official.txt")
+        if raw is None:
+            bad.append(".tools/official.txt(정식 게임 명단)가 없다")
+        full = {x.split("#")[0].strip() for x in (raw or "").splitlines()} - {""}
+        games = {g.strip("/") for g in contents}
+        bad += [f"명단에 없는 게임 폴더: {x}" for x in sorted(full - games)]
+        for L, h in homes.items():
+            m = main_part(h)
+            got = {g: st for st, g in re.findall(r'<a class="tool game" data-stage="(\w+)"[^>]*? href="/([\w-]+)/', m)}
+            off = sorted(g for g in games if got.get(g) != ("full" if g in full else "lab"))
+            if off:
+                bad.append(f"{L} 홈 카드의 칸이 명단과 다르다 {len(off)}개: {', '.join(off[:4])}")
+            n = dict(re.findall(r'data-n="(full|lab)">(\d+)<', m))
+            if n != {"full": str(len(full)), "lab": str(len(games) - len(full))}:
+                bad.append(f"{L} 홈의 두 칸 개수가 {n} 이다(정식 {len(full)} · 실험실 {len(games) - len(full)})")
+        for rel, h in pages.items():
+            g = group_of(rel)
+            if g not in games:
+                continue
+            L, at = served(h) or "ko", "official" if g in full else "lab"
+            tag = re.findall(r'<a class="g-stage-tag" href="([^"]*)"', nocom(h))
+            if tag != [("/" if L == "ko" else f"/{L}/") + "#" + at]:
+                bad.append(f"{rel}: 칸 표시가 명단과 다르다 {tag}")
+            for x in re.findall(r'<(?:p|a) class="g-stage-[^"]*".*?</(?:p|a)>', h, re.S):
+                w = UNFINISHED.search(visible_text(x))
+                if w:
+                    bad.append(f"{rel}: 덜 만든 것처럼 읽히는 말 '{w.group(0)}'")
+        verdict(bad, "정식 게임·실험실(contracts/정식-실험실.md)", f"정식 게임 {len(full)} · 실험실 {len(games) - len(full)} — 명단과 홈·게임 쪽 표시가 같음")
 
     # 운세-결과.md — 공통 부품을 쓰고, 계산은 접고, 고지가 있다
     if site == "fortune":
