@@ -372,6 +372,8 @@ def check_contracts(site, repo, R):
             at = m.find('id="highlights"' if site == "game" else 'aria-labelledby="start-h"')
             sec = tag_block(m, "section", m.rfind("<section", 0, at)) if at >= 0 else ""
             n = len(re.findall(r"<a\b[^>]*href=", sec))
+            if site == "game" and L == "ko" and not re.search(r"\.icon img\b[^{}]*\{[^}]*object-fit", read(f"{repo}/home.css") or ""):
+                bad.append("home.css 에 카드 그림을 칸에 맞추는 '.icon img' 규칙이 없다(그림이 귀퉁이만 보인다)")
             if site == "game":   # 정식-실험실.md '하이라이트' — 정식 명단의 게임만, 모두, 한 번씩, 그 언어 주소로
                 want = [x for x in (y.split("#")[0].strip() for y in (read(f"{repo}/.tools/official.txt") or "").splitlines()) if x]
                 got = re.findall(r'<a\b[^>]*class="hl"[^>]*href="([^"]*)"', sec)
