@@ -18,7 +18,7 @@ model: inherit
 | `winteri-game` | `/home/fortae/winteri/winteri-game` | 브라우저 게임 | https://game.winteri.co.kr |
 | `winteri-life` | `/home/fortae/winteri/winteri-life` | 생활 가이드·계산기 | https://life.winteri.co.kr |
 | `winteri-tool` | `/home/fortae/winteri/winteri-tool` | 개발 도구 | https://tool.winteri.co.kr |
-| (`winteri-land`) | `/home/fortae/winteri/winteri-land` | 자리만 잡아둔 빈 사이트 | https://land.winteri.co.kr |
+| `winteri-land` | `/home/fortae/winteri/winteri-land` | 부동산 정보 (소개 사이트에 아직 연결하지 않음) | https://land.winteri.co.kr |
 
 ## 하는 일
 

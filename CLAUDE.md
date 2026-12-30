@@ -18,7 +18,7 @@ Winteri 플릿의 **허브**입니다. 사이트 코드를 직접 들고 있지 
 | `winteri-life` | `/home/fortae/winteri/winteri-life` | 생활 가이드·계산기 | https://life.winteri.co.kr |
 | `winteri-tool` | `/home/fortae/winteri/winteri-tool` | 개발 도구 | https://tool.winteri.co.kr |
 | `winteri-fortune` | `/home/fortae/winteri/winteri-fortune` | 사주·운세·풍수 (2026-12-14 신설) | https://fortune.winteri.co.kr |
-| `winteri-land` | `/home/fortae/winteri/winteri-land` | 자리만 잡아둔 빈 사이트 | https://land.winteri.co.kr |
+| `winteri-land` | `/home/fortae/winteri/winteri-land` | 부동산 정보 (2026-12-30 사장님 지시로 시작. **소개 사이트에 아직 연결하지 않음**, `noindex` 유지) | https://land.winteri.co.kr |
 
 사이트들은 모두 빌드 과정이 없는 정적 사이트이고, 한국어가 루트(`/`)이며 `en/ ja/ zh/ ru/ es/` 에 번역 페이지가 있습니다(6개 언어). 공통 스타일은 `site.css`, 공통 스크립트는 `site.js` / `i18n.js` 입니다. 각 사이트 폴더는 클러스터에서 **읽기 전용** hostPath 로 마운트되어 서비스됩니다.
 
@@ -26,7 +26,7 @@ Winteri 플릿의 **허브**입니다. 사이트 코드를 직접 들고 있지 
 
 `.claude/agents/` 에 프로젝트별 서브에이전트가 정의되어 있습니다. 이 세션에서 Agent 도구로 호출합니다.
 
-- `winteri-infra` / `winteri-intro` / `winteri-quiz` / `winteri-game` / `winteri-life` / `winteri-tool` / `winteri-fortune` — 각 폴더 담당
+- `winteri-infra` / `winteri-intro` / `winteri-quiz` / `winteri-game` / `winteri-life` / `winteri-tool` / `winteri-fortune` / `winteri-land` — 각 폴더 담당
   - `winteri-fortune` 정의는 2026-12-14 세션 중에 만들었다. 정의 파일을 넣고 잠시 뒤 같은 세션에서도 에이전트 종류로 떴다(그 전에 띄운 첫 제작 작업은 general-purpose 에이전트에게 정의 파일을 읽게 해서 돌렸다).
 - `winteri-ceo` — 여러 사이트에 걸친 일을 쪼개고 조정
 
