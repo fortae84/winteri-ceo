@@ -369,21 +369,29 @@ def check_contracts(site, repo, R):
                 bad.append(f"{L} 홈의 칩이 없는 묶음을 가리킨다: {[c for c in chips if c not in ids][:3]}")
             elif 'aria-current="true"' not in re.search(r"<a\b[^>]*>", nav.group(0)).group(0):
                 bad.append(f"{L} 홈의 첫 칩(전체)이 골라진 상태가 아니다")
-            at = m.find('aria-labelledby="start-h"')
+            at = m.find('id="highlights"' if site == "game" else 'aria-labelledby="start-h"')
             sec = tag_block(m, "section", m.rfind("<section", 0, at)) if at >= 0 else ""
             n = len(re.findall(r"<a\b[^>]*href=", sec))
-            if n != 6:
+            if site == "game":   # 정식-실험실.md '하이라이트' — 정식 명단의 게임만, 모두, 한 번씩, 그 언어 주소로
+                want = [x for x in (y.split("#")[0].strip() for y in (read(f"{repo}/.tools/official.txt") or "").splitlines()) if x]
+                got = re.findall(r'<a\b[^>]*class="hl"[^>]*href="([^"]*)"', sec)
+                exp = [f"/{g}/" + ("" if L == "ko" else f"{L}/") for g in want]
+                if sorted(got) != sorted(exp):
+                    bad.append(f"{L} 홈 하이라이트가 정식 명단과 다르다: 빠짐 {sorted(set(exp) - set(got))[:3]} · 더 있음 {sorted(set(got) - set(exp))[:3]}")
+                if n != len(got):
+                    bad.append(f"{L} 홈 하이라이트에 게임이 아닌 링크가 있다")
+            elif n != 6:
                 bad.append(f"{L} 홈의 '처음이면 이것부터' 카드가 {n}장이다(6장)")
             w = POPULAR.search(visible_text(sec))
             if w:
                 bad.append(f"{L} 홈의 '처음이면 이것부터' 에 근거 없는 말 '{w.group(0)}'")
-        verdict(bad, "홈 목록(contracts/홈-목록.md)", "홈 카드는 언어마다 같은 차례로 한 번씩, 칩은 모두 있는 묶음으로, 고른 카드 6장")
+        verdict(bad, "홈 목록(contracts/홈-목록.md)", "홈 카드는 언어마다 같은 차례로 한 번씩, 칩은 모두 있는 묶음으로, " + ("하이라이트는 정식 게임만" if site == "game" else "고른 카드 6장"))
 
     # 홈-첫화면.md — 미리보기 칸이 마크업에 있고, 그림은 사이트 안의 것으로 가볍게
     bad = []
     for L, h in homes.items():
         m = main_part(h)
-        at = min([x for x in (m.find('aria-labelledby="start-h"'), m.find('id="pv"'), m.find('class="wrap picks"')) if x >= 0], default=-1)
+        at = min([x for x in (m.find('aria-labelledby="start-h"'), m.find('id="pv"'), m.find('id="highlights"'), m.find('class="wrap picks"')) if x >= 0], default=-1)
         if at < 0:
             bad.append(f"{L} 홈에 대표 미리보기 칸이 없다"); continue
         t0 = m.rfind("<", 0, at)
@@ -397,7 +405,8 @@ def check_contracts(site, repo, R):
             f = os.path.join(repo, u.split("?")[0].lstrip("/"))
             if not u.startswith("/") or u.startswith("//") or not os.path.isfile(f):
                 bad.append(f"{L} 홈 미리보기 그림이 사이트 안에 없다: {u[:60]}"); continue
-            size += os.path.getsize(f)
+            if not (site == "game" and 'loading="lazy"' in tag):   # 하이라이트는 처음 받는 그림만 센다
+                size += os.path.getsize(f)
             if not (re.search(r'\swidth="\d', tag) and re.search(r'\sheight="\d', tag)):
                 bad.append(f"{L} 홈 미리보기 그림에 width·height 가 없다: {u}")
         if size > 150 * 1024:
