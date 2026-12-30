@@ -277,6 +277,17 @@ def check_contracts(site, repo, R):
     homes = {L: nocom(pages.get("index.html" if L == "ko" else f"{L}/index.html")) for L in ALL_LANGS}
     logo_dir = os.path.join(HERE, "..", "contracts", "logo")
 
+    # 홈-목록.md 1-0절 — 검색 영역에는 검색칸·결과 개수·없을 때 안내만. 단축 단추·링크 금지(사장님 지시 2026-12-30)
+    bad = []
+    for L, h in homes.items():
+        for at in [x.start() for x in re.finditer(r'<(?:div|section|form)\b[^>]*class="(?:[^"]* )?(?:finder|h-search)[ "]', h)]:
+            box = tag_block(h, re.match(r"<(\w+)", h[at:]).group(1), at)
+            for t in re.findall(r"<(?:a|button)\b[^>]*>", box):
+                if re.search(r'id="find-all"|class="ws-x"', t) and re.search(r"\shidden\b", t):
+                    continue
+                bad.append(f"{L} 홈 검색 영역에 단축 단추: {t[:80]}")
+    verdict(bad, "검색 영역(contracts/홈-목록.md 1-0절)", "홈 검색 영역에 단축 단추 없음")
+
     # 로고.md — 원본 그림 그대로, 머리글 로고는 그 언어 홈으로, 머리글에 다른 링크 없음
     bad = []
     src = {s: read(os.path.join(logo_dir, f"{s}.svg")) for s in SITES if s != "intro"}
