@@ -288,6 +288,20 @@ def check_contracts(site, repo, R):
                 bad.append(f"{L} 홈 검색 영역에 단축 단추: {t[:80]}")
     verdict(bad, "검색 영역(contracts/홈-목록.md 1-0절)", "홈 검색 영역에 단축 단추 없음")
 
+    # 홈-목록.md 1-0-1절 — 소개 홈에 '무엇을 찾고 있나요?' 같은 콘텐츠 안내 목록을 두지 않는다(사장님 지시 2026-12-30)
+    if site == "intro":
+        bad = []
+        ask = re.compile(r"무엇을 찾|찾고 있나요|찾으시나요|what are you looking for|何をお探し|你在找什么|что вы ищете|qué estás buscando|qué buscas", re.I)
+        for L, h in homes.items():
+            for sec in re.findall(r"<section\b.*?</section>", main_part(h), re.S):
+                name = (re.search(r'<section\b[^>]*\sid="([^"]*)"', sec) or [0, "첫 화면"])[1]
+                n = len(re.findall(r'href="https://(?:life|quiz|game|tool|fortune)\.winteri\.co\.kr/', re.sub(r'<ul class="zones".*?</ul>', "", sec, flags=re.S)))
+                if name == "find" or "dir-row" in sec or n >= 5:
+                    bad.append(f"{L} 홈 '{name}' 영역이 콘텐츠 안내 목록이다(다른 사이트 링크 {n}개)")
+                elif any(ask.search(visible_text(t)) for t in re.findall(r"<h[1-6]\b.*?</h[1-6]>", sec, re.S)):
+                    bad.append(f"{L} 홈 '{name}' 영역 제목이 '무엇을 찾고 있나요' 계열이다")
+        verdict(bad, "소개 홈 안내 목록(contracts/홈-목록.md 1-0-1절)", "소개 홈에 콘텐츠 안내 목록 영역 없음")
+
     # 로고.md — 원본 그림 그대로, 머리글 로고는 그 언어 홈으로, 머리글에 다른 링크 없음
     bad = []
     src = {s: read(os.path.join(logo_dir, f"{s}.svg")) for s in SITES if s != "intro"}
