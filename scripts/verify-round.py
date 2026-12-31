@@ -407,7 +407,7 @@ def check_contracts(site, repo, R):
             f = os.path.join(repo, u.split("?")[0].lstrip("/"))
             if not u.startswith("/") or u.startswith("//") or not os.path.isfile(f):
                 bad.append(f"{L} 홈 미리보기 그림이 사이트 안에 없다: {u[:60]}"); continue
-            if not (site == "game" and 'loading="lazy"' in tag):   # 하이라이트는 처음 받는 그림만 센다
+            if not (site in ("game", "fortune") and 'loading="lazy"' in tag):   # 넘겨 보는 대표 칸은 처음 받는 그림만 센다
                 size += os.path.getsize(f)
             if not (re.search(r'\swidth="\d', tag) and re.search(r'\sheight="\d', tag)):
                 bad.append(f"{L} 홈 미리보기 그림에 width·height 가 없다: {u}")
