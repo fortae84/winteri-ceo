@@ -470,6 +470,30 @@ def check_contracts(site, repo, R):
         bad += [f"rz.js 의 결과 고지에 {L} 문장이 없다" for L, w in SCI.items() if w not in note]
         verdict(bad, "운세 결과(contracts/운세-결과.md)", "운세 콘텐츠 모두 공통 결과 부품·팝업·접는 칸·근거 없음 고지가 있음")
 
+        # 운세-3d.md — 모든 콘텐츠가 나눔표에 한 줄씩, 3D 로 정한 것은 3D 파일과 평면 대체 화면이 있고 평면으로 정한 것에는 입체가 없다(사장님 지시 2026-12-31)
+        bad, plan = [], {}
+        for row in re.findall(r"^\|(.+)\|$", read(os.path.join(HERE, "..", "contracts", "운세-3d.md")) or "", re.M):
+            c = [x.strip() for x in row.split("|")]
+            if len(c) == 3 and c[1].strip("*") in ("3D", "평면"):
+                plan.update({k: c[1].strip("*") for k in re.findall(r"`([a-z0-9-]+)`", c[0])})
+        have = {p.split("/")[0] for p in pages if p.count("/") == 1 and f'href="/{p.split("/")[0]}/"' in homes["ko"] and p.split("/")[0] not in ALL_LANGS}
+        bad += [f"{k} 이 나눔표에 없다 — 3D 로 할지 평면으로 할지 정할 것" for k in sorted(have - set(plan))]
+        bad += [f"나눔표의 {k} 이 사이트에 없다" for k in sorted(set(plan) - have)]
+        for k in sorted(have & set(plan)):
+            js = {os.path.basename(f): read(f) or "" for f in glob.glob(f"{repo}/{k}/*.js")}
+            code = "".join(js.values()) + pages[f"{k}/index.html"]
+            solid = [n for n in js if n.endswith("-3d.js")]
+            if plan[k] == "3D":
+                if not solid:
+                    bad.append(f"{k} 은 3D 로 정했는데 {k}/*-3d.js 가 없다")
+                elif not any(n in code for n in solid):
+                    bad.append(f"{k} 이 3D 파일을 부르지 않는다")
+                elif "is-flat" not in code:
+                    bad.append(f"{k} 에 평면 대체 화면(is-flat)이 없다")
+            elif solid or re.search(r"""getContext\(\s*['"]webgl|preserve-3d""", code):
+                bad.append(f"{k} 은 평면으로 정했는데 입체 코드가 있다")
+        verdict(bad, "운세 3D 나눔(contracts/운세-3d.md)", f"운세 콘텐츠 {len(have)}개가 나눔표와 맞음(3D {sum(v == '3D' for v in plan.values())}개)")
+
 
 # ── 사이트 하나 ─────────────────────────────────────────────────────
 def check_site(site, args, R):
