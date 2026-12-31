@@ -288,6 +288,23 @@ def check_contracts(site, repo, R):
                 bad.append(f"{L} 홈 검색 영역에 단축 단추: {t[:80]}")
     verdict(bad, "검색 영역(contracts/홈-목록.md 1-0절)", "홈 검색 영역에 단축 단추 없음")
 
+    # 홈-목록.md 5절 — 콘텐츠 목록(홈·/topics/)은 늘 펼쳐 둔다. '최근 업데이트' 3줄과 자주 묻는 질문은 콘텐츠 목록이 아니다(사장님 지시 2026-12-31)
+    bad, seen = [], 0
+    for rel, h in sorted(pages.items()):
+        parts = rel.split("/")
+        if not (rel == "index.html" or rel in [f"{L}/index.html" for L in ("en", "ja", "zh", "ru", "es")] or parts[0] == "topics"):
+            continue
+        seen += 1
+        raw, m = h, re.sub(r"<(script|style)\b.*?</\1>|<!--.*?-->", "", h, flags=re.S)
+        why = [t for t in re.findall(r"<(?:button|a|summary)\b[^>]*>", m)
+               if re.search(r'class="[^"]*\b(?:more-btn|b-tog|b-btn|all-btn|kd-all|g-all)\b', t) and "upd-more" not in t]
+        why += [t for t in re.findall(r"<h3\b[^>]*>\s*<button\b[^>]*aria-expanded[^>]*>", m)]
+        why += [d[:60] for d in re.findall(r"<details\b.*?</details>", m, re.S) if re.search(r'<a\b[^>]*class="(?:[^"]* )?tool[ "]', d)]
+        why += re.findall(r'classList\.add\(\s*"(?:hub-fold|fold)"', raw) + re.findall(r'"모두 (?:접기|펼치기)"|＋ \$\{\w+\}개 더 보기', raw)
+        if why:
+            bad.append(f"{rel} 에 목록 접기 {len(why)}곳: {why[0][:80]}")
+    verdict(bad, "목록 접기(contracts/홈-목록.md 5절)", f"콘텐츠 목록 {seen}쪽에 접기 없음")
+
     # 홈-목록.md 1-0-1절 — 소개 홈에 '무엇을 찾고 있나요?' 같은 콘텐츠 안내 목록을 두지 않는다(사장님 지시 2026-12-30)
     if site == "intro":
         bad = []
@@ -353,6 +370,8 @@ def check_contracts(site, repo, R):
     # 홈-목록.md — 카드는 마크업에 한 번씩, 언어마다 같은 카드·같은 차례, 칩은 있는 묶음으로
     if site in ("game", "quiz", "life"):
         bad = []
+        # 큰 그림을 넘겨 보는 대표 칸(#highlights)의 명단 — game 은 정식 게임, quiz 는 대표 심리테스트, life 는 대표 가이드(guides/<이름>)
+        roster = {"game": ".tools/official.txt", "quiz": ".tools/featured.txt", "life": ".tools/featured.txt"}[site]
         for L, h in homes.items():
             m = main_part(h)
             dup = sorted({x for x in cards.get(L, []) if cards[L].count(x) > 1})
@@ -369,25 +388,32 @@ def check_contracts(site, repo, R):
                 bad.append(f"{L} 홈의 칩이 없는 묶음을 가리킨다: {[c for c in chips if c not in ids][:3]}")
             elif 'aria-current="true"' not in re.search(r"<a\b[^>]*>", nav.group(0)).group(0):
                 bad.append(f"{L} 홈의 첫 칩(전체)이 골라진 상태가 아니다")
-            at = m.find('id="highlights"' if site == "game" else 'aria-labelledby="start-h"')
+            at = m.find('id="highlights"')
             sec = tag_block(m, "section", m.rfind("<section", 0, at)) if at >= 0 else ""
             n = len(re.findall(r"<a\b[^>]*href=", sec))
             if site == "game" and L == "ko" and not re.search(r"\.icon img\b[^{}]*\{[^}]*object-fit", read(f"{repo}/home.css") or ""):
                 bad.append("home.css 에 카드 그림을 칸에 맞추는 '.icon img' 규칙이 없다(그림이 귀퉁이만 보인다)")
-            if site == "game":   # 정식-실험실.md '하이라이트' — 정식 명단의 게임만, 모두, 한 번씩, 그 언어 주소로
-                want = [x for x in (y.split("#")[0].strip() for y in (read(f"{repo}/.tools/official.txt") or "").splitlines()) if x]
-                got = re.findall(r'<a\b[^>]*class="hl"[^>]*href="([^"]*)"', sec)
-                exp = [f"/{g}/" + ("" if L == "ko" else f"{L}/") for g in want]
-                if sorted(got) != sorted(exp):
-                    bad.append(f"{L} 홈 하이라이트가 정식 명단과 다르다: 빠짐 {sorted(set(exp) - set(got))[:3]} · 더 있음 {sorted(set(got) - set(exp))[:3]}")
-                if n != len(got):
-                    bad.append(f"{L} 홈 하이라이트에 게임이 아닌 링크가 있다")
-            elif n != 6:
-                bad.append(f"{L} 홈의 '처음이면 이것부터' 카드가 {n}장이다(6장)")
+            # 명단의 콘텐츠만, 모두, 한 번씩, 그 언어 주소로
+            want = [x for x in (y.split("#")[0].strip() for y in (read(f"{repo}/{roster}") or "").splitlines()) if x]
+            if L == "ko" and len(want) < 5:
+                bad.append(f"{roster}(대표 명단)이 없거나 다섯 개가 안 된다: {len(want)}개")
+            got = re.findall(r'<a\b[^>]*class="hl"[^>]*href="([^"]*)"', sec)
+            exp = [f"/{g}/" + ("" if L == "ko" else f"{L}/") for g in want]
+            if sorted(got) != sorted(exp):
+                bad.append(f"{L} 홈 대표 칸이 명단과 다르다: 빠짐 {sorted(set(exp) - set(got))[:3]} · 더 있음 {sorted(set(got) - set(exp))[:3]}")
+            if n != len(got):
+                bad.append(f"{L} 홈 대표 칸에 콘텐츠가 아닌 링크가 있다")
+            if site == "life" and [x for x in got if not x.startswith("/guides/")]:   # 사장님 지시 2026-12-31 "가이드만"
+                bad.append(f"{L} 홈 대표 칸에 가이드가 아닌 것이 있다")
+            if site == "life":   # 분야마다 가이드가 계산기보다 먼저
+                late = [i for i, g in re.findall(r'<div class="group(?: [^"]*)?" id="(g-[\w-]+)">(.*?)(?=<div class="group[ "]|<section\b|$)', m, re.S)
+                        if "tool guide" in g and "tool calc" in g and g.find("tool guide") > g.find("tool calc")]
+                if late:
+                    bad.append(f"{L} 홈에서 가이드가 계산기 아래에 있는 묶음 {len(late)}개: {', '.join(late[:3])}")
             w = POPULAR.search(visible_text(sec))
             if w:
-                bad.append(f"{L} 홈의 '처음이면 이것부터' 에 근거 없는 말 '{w.group(0)}'")
-        verdict(bad, "홈 목록(contracts/홈-목록.md)", "홈 카드는 언어마다 같은 차례로 한 번씩, 칩은 모두 있는 묶음으로, " + ("하이라이트는 정식 게임만" if site == "game" else "고른 카드 6장"))
+                bad.append(f"{L} 홈 대표 칸에 근거 없는 말 '{w.group(0)}'")
+        verdict(bad, "홈 목록(contracts/홈-목록.md)", "홈 카드는 언어마다 같은 차례로 한 번씩, 칩은 모두 있는 묶음으로, " + ({"game": "대표 칸은 정식 게임만", "quiz": "대표 칸은 명단대로", "life": "대표 칸은 가이드만, 분야마다 가이드 먼저"}[site]))
 
     # 홈-첫화면.md — 미리보기 칸이 마크업에 있고, 그림은 사이트 안의 것으로 가볍게
     bad = []
@@ -407,7 +433,7 @@ def check_contracts(site, repo, R):
             f = os.path.join(repo, u.split("?")[0].lstrip("/"))
             if not u.startswith("/") or u.startswith("//") or not os.path.isfile(f):
                 bad.append(f"{L} 홈 미리보기 그림이 사이트 안에 없다: {u[:60]}"); continue
-            if not (site in ("game", "fortune") and 'loading="lazy"' in tag):   # 넘겨 보는 대표 칸은 처음 받는 그림만 센다
+            if not (site in ("game", "fortune", "quiz", "tool", "life") and 'loading="lazy"' in tag):   # 넘겨 보는 대표 칸은 처음 받는 그림만 센다
                 size += os.path.getsize(f)
             if not (re.search(r'\swidth="\d', tag) and re.search(r'\sheight="\d', tag)):
                 bad.append(f"{L} 홈 미리보기 그림에 width·height 가 없다: {u}")
