@@ -353,7 +353,12 @@ def check_contracts(site, repo, R):
         if need not in js:
             bad.append(f"site.js: {why}")
     is_content = (lambda g: re.fullmatch(r"(?:calc|guides)/[\w-]+", g)) if site == "life" else (lambda g: re.fullmatch(r"[\w-]+", g))
-    contents = {f"/{g}/" for g in map(group_of, pages) if g and is_content(g)}
+    # game 의 /village/ 는 게임이 아니라 별이 모이는 곳이다(contracts/오래-하는-재미.md 다-1) — 카드 대신 홈의 들어가는 줄을 본다
+    contents = {f"/{g}/" for g in map(group_of, pages) if g and is_content(g) and not (site == "game" and g == "village")}
+    if site == "game" and any(group_of(p) == "village" for p in pages):
+        for L, h in homes.items():
+            if f'href="/village/{"" if L == "ko" else L + "/"}"' not in main_part(h or ""):
+                bad.append(f"{L} 홈에 눈마을로 가는 줄이 없다")
     cards = {}
     for L, h in homes.items():
         if not h:
