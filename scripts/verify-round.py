@@ -343,6 +343,21 @@ def check_contracts(site, repo, R):
             bad.append(f"{rel}: 머리글 nav 에 링크가 있다")
     verdict(bad, "로고(contracts/로고.md)", "로고 그림이 원본 그대로이고 머리글 로고는 그 언어 홈으로")
 
+    # 소개 홈 검색의 일상말 표(js/search-words.js, 2027-01-02) — 지운 콘텐츠를 가리키거나 다른 회사 게임 이름을 적지 않는다
+    if site == "intro":
+        words = read(f"{repo}/js/search-words.js")
+        if words:
+            where = {"c": "winteri-life/calc", "g": "winteri-life/guides", "q": "winteri-quiz", "f": "winteri-fortune", "m": "winteri-game", "t": "winteri-tool"}
+            rows = [ln for ln in words.split("`")[1].splitlines() if ln.strip()] if words.count("`") >= 2 else []
+            bad = [] if rows else ["js/search-words.js: 표를 읽지 못했다"]
+            for key in sorted({k for ln in rows for k in ln.split("|")[0].lstrip("~").split()}):
+                kind, _, name = key.partition(":")
+                if kind not in where or not os.path.isfile(os.path.join(os.path.dirname(repo.rstrip("/")), where[kind], name, "index.html")):
+                    bad.append(f"js/search-words.js: '{key}' 콘텐츠가 없다")
+            bad += [f"js/search-words.js: 칸이 7개가 아니다 — {ln[:50]}" for ln in rows if len(ln.split("|")) != 7]
+            bad += [f"js/search-words.js: 다른 게임 이름 '{m}'" for m in sorted(set(re.findall(r"애니팡|[가-힣]팡(?=[,|\s])|캔디\s?크러[쉬시]|candy crush", words, re.I)))]
+            verdict(bad, "홈 검색의 일상말 표", f"검색 일상말 표 {len(rows)}줄이 모두 있는 콘텐츠를 가리킴")
+
     # 즐겨찾기.md — 경로 정규화·저장 형식, 모든 콘텐츠가 6개 언어 홈의 카드로 있어야 담은 것이 보인다
     if site == "intro":
         return
